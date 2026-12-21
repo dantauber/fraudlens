@@ -2,7 +2,7 @@
 
 **FraudLens: AI-Assisted Solution on AWS**
 
-> Converted from `Northwind – FraudLens Requirements.docx` (v0.2, 12/21/2026). The Word doc is the source of truth; re-convert if it changes.
+> Converted from `fraudlens-business-requirements.docx` (v0.2, 12/21/2026). The Word doc is the source of truth; re-convert if it changes.
 
 *Fictional case study. Northwind, its stakeholders, and its data are invented for this portfolio project.*
 

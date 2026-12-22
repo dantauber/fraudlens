@@ -2,7 +2,7 @@
 
 FraudLens is a card fraud analyzer designed for AWS. A custom-trained machine learning model scores how risky a transaction is. Then Claude explains the result and answers the fraud analyst's questions in plain English.
 
-> **Status: design stage.** Nothing is deployed on AWS yet and there are no results. The repo has the design docs, diagrams, and a Python project scaffold with tests and CI. The rest of this page describes the plan.
+> **Status: design stage.** Nothing is deployed on AWS yet and there are no results. The repo has the design docs, diagrams, and the data prep job, with tests and CI. The rest of this page describes the plan.
 
 This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is simulated.
 
@@ -57,12 +57,12 @@ If the design changes, update both.
 
 The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-detection), a public set of simulated card transactions from 2019 and 2020 (CC0 license). It's split by date, so the model is always tested on transactions newer than the ones it learned from.
 
-| Split | Dates | Rows (estimated) | Purpose |
+| Split | Dates | Rows | Purpose |
 |---|---|---|---|
-| Training | Jan 2019 to Mar 2020 | 1.1M | Train the model |
-| Validation | Apr to mid-Jun 2020 | 200K | Tune it and set thresholds |
-| Test | Mid-Jun to Nov 2020 | 415K | Final metrics, run once |
-| Demo | Dec 2020 | 140K | Transactions for the demo |
+| Training | Jan 2019 to Mar 2020 | 1,097,693 | Train the model |
+| Validation | Apr to June 21, 2020 | 198,982 | Tune it and set thresholds |
+| Test | June 21 to Nov 2020 | 416,181 | Final metrics, run once |
+| Demo | Dec 2020 | 139,538 | Transactions for the demo |
 
 What to keep in mind:
 
@@ -84,12 +84,19 @@ The [to-be process](docs/bpmn/to-be.svg) shows where scoring and the AI assistan
 
 ## Run it locally
 
-For now, this gets you a command that prints help text, plus the tests. You'll need [uv](https://docs.astral.sh/uv/), and nothing here calls AWS.
+For now, this gets you the data prep job and the tests. You'll need [uv](https://docs.astral.sh/uv/), and nothing here calls AWS.
 
 ```bash
 uv sync --extra dev
-uv run fraudlens
 ```
+
+To prepare the data, download `fraudTrain.csv` and `fraudTest.csv` from [Kaggle](https://www.kaggle.com/datasets/kartik2112/fraud-detection) into `data/`, then run:
+
+```bash
+uv run fraudlens prep
+```
+
+It takes about a minute, uses about 2 GB of memory, and writes to `data/prepared/`. Git ignores everything in `data/`.
 
 To run the checks:
 

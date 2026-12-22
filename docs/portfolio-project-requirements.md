@@ -2,7 +2,7 @@
 
 Purpose: how FraudLens gets built and demoed as a portfolio project. This covers what only applies because it's a portfolio project, such as the simulated data, budget, demo, and deadlines.
 
-> Status: draft. Nothing is built or deployed yet. TODO marks what's still open.
+> Status: draft. The data prep job is written and runs locally. Nothing is deployed yet. TODO marks what's still open.
 
 The [business requirements](fraudlens-business-requirements.md) and [technical requirements](fraudlens-technical-requirements.md) are written the way they'd be for a real customer.
 
@@ -45,16 +45,16 @@ The [technical requirements](fraudlens-technical-requirements.md) describe the d
 
 Data is split by date:
 
-| Split | Dates | Rows (estimated) | Purpose |
+| Split | Dates | Rows | Purpose |
 |---|---|---|---|
-| Training | Jan 2019 to Mar 2020 | 1.1M | Train the model |
-| Validation | Apr to mid-Jun 2020 | 200K | Tune it and set thresholds |
-| Test | Mid-Jun to Nov 2020 | 415K | Final metrics, run once |
-| Demo | Dec 2020 | 140K | Transactions for the demo |
+| Training | Jan 2019 to Mar 2020 | 1,097,693 | Train the model |
+| Validation | Apr to June 21, 2020 | 198,982 | Tune it and set thresholds |
+| Test | June 21 to Nov 2020 | 416,181 | Final metrics, run once |
+| Demo | Dec 2020 | 139,538 | Transactions for the demo |
 
 `data/` is never committed.
 
-TODO: Confirm row counts after the download, and set the exact June cutoff date.
+The June cutoff is June 21, 2020 at 12:14 PM, the same point where Sparkov splits its own train and test files.
 
 ## Environments
 
@@ -77,14 +77,26 @@ See the [README](../README.md#run-it-locally).
 
 ### EC2 setup
 
-For the data prep step, once it's built. Attach an IAM instance role to the instance and let it supply the credentials. Don't put AWS access keys on the machine.
+For the data prep step. Attach an IAM instance role to the instance and let it supply the credentials. Don't put AWS access keys on the machine.
 
 ```bash
 uv sync --all-extras
 cp .env.example .env
 ```
 
-Fill in `.env` and remove the `AWS_PROFILE` line, which is only for local use.
+Fill in `.env` and remove the `AWS_PROFILE` line, which is only for local use. For a real run, set:
+
+- `FRAUDLENS_RAW_DIR=/data`, the separate disk that holds the raw files
+- `FRAUDLENS_TOKENIZER=kms` and `KMS_KEY_ID`
+- `FRAUDLENS_UPLOAD=true` and `S3_BUCKET`
+
+Then run the job:
+
+```bash
+uv run --env-file .env fraudlens prep
+```
+
+The instance role needs `kms:GenerateMac` on the key and `s3:PutObject` on the bucket's `prepared/` folder. Delete the raw data disk once the upload is done.
 
 ## AWS account and cost controls
 
@@ -100,7 +112,7 @@ TODO: Billing alerts, and shutdown steps for everything else, including the EC2 
 - GitHub Actions runs ruff and pytest on every push and pull request
 - Tests run offline and make no AWS calls
 - Code is in `src/fraudlens`, tests are in `tests`, and docs are in `docs`
-- The `fraudlens` command is a stub that prints help text. The web app is the main interface.
+- `fraudlens prep` runs the data prep job. The web app is the main interface.
 
 TODO: Branching approach.
 

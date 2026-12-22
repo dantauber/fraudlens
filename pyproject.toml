@@ -13,9 +13,11 @@ license-files = ["LICENSE"]
 authors = [{ name = "Dan Tauber" }]
 dependencies = [
     "anthropic[bedrock]",
+    "boto3",
     "mcp",
     "numpy",
     "pandas",
+    "pyarrow",
     "scikit-learn",
     "rich",
 ]

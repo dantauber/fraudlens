@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Defs_ToBe_v2" targetNamespace="http://fraudlens.example/bpmn">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Defs_ToBe_v2" targetNamespace="http://fraudlens.example/bpmn" exporter="bpmn-js (https://demo.bpmn.io)" exporterVersion="18.33.1">
   <bpmn:collaboration id="Collab_ToBe">
     <bpmn:participant id="Pool" name="Card Fraud Review (To-Be)" processRef="Process_ToBe" />
   </bpmn:collaboration>
@@ -37,27 +37,102 @@
         <bpmn:flowNodeRef>T_AI</bpmn:flowNodeRef>
       </bpmn:lane>
     </bpmn:laneSet>
-    <bpmn:startEvent id="Start" name="Card transaction"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
-    <bpmn:task id="T_SendReq" name="Send auth request to issuer"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:task>
-    <bpmn:task id="T_Return" name="Return response to merchant"><bpmn:incoming>F12</bpmn:incoming><bpmn:outgoing>F13</bpmn:outgoing></bpmn:task>
-    <bpmn:endEvent id="End_Merchant" name="Merchant gets response"><bpmn:incoming>F13</bpmn:incoming></bpmn:endEvent>
-    <bpmn:task id="T_Receive" name="Receive auth request"><bpmn:incoming>F2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing></bpmn:task>
-    <bpmn:task id="T_Respond" name="Send approve or decline"><bpmn:incoming>F_Approve</bpmn:incoming><bpmn:incoming>F_Decline</bpmn:incoming><bpmn:incoming>F10</bpmn:incoming><bpmn:outgoing>F12</bpmn:outgoing></bpmn:task>
-    <bpmn:parallelGateway id="GW_Split"><bpmn:incoming>F3</bpmn:incoming><bpmn:outgoing>F4</bpmn:outgoing><bpmn:outgoing>F5</bpmn:outgoing></bpmn:parallelGateway>
-    <bpmn:task id="T_Rules" name="Run fraud rules"><bpmn:incoming>F4</bpmn:incoming><bpmn:outgoing>F6</bpmn:outgoing></bpmn:task>
-    <bpmn:parallelGateway id="GW_Join"><bpmn:incoming>F6</bpmn:incoming><bpmn:incoming>F7</bpmn:incoming><bpmn:outgoing>F8</bpmn:outgoing></bpmn:parallelGateway>
-    <bpmn:exclusiveGateway id="GW_Result" name="Rules + ML result?"><bpmn:incoming>F8</bpmn:incoming><bpmn:outgoing>F_Approve</bpmn:outgoing><bpmn:outgoing>F_Decline</bpmn:outgoing><bpmn:outgoing>F_Refer</bpmn:outgoing></bpmn:exclusiveGateway>
-    <bpmn:task id="T_Alert" name="Create fraud alert"><bpmn:incoming>F_Refer</bpmn:incoming><bpmn:outgoing>F9</bpmn:outgoing></bpmn:task>
-    <bpmn:parallelGateway id="GW_Both"><bpmn:incoming>F9</bpmn:incoming><bpmn:outgoing>F10</bpmn:outgoing><bpmn:outgoing>F11</bpmn:outgoing></bpmn:parallelGateway>
-    <bpmn:task id="T_ML" name="Score transaction with ML model"><bpmn:incoming>F5</bpmn:incoming><bpmn:outgoing>F7</bpmn:outgoing><bpmn:dataOutputAssociation id="DA_Write"><bpmn:targetRef>DS_Scores</bpmn:targetRef></bpmn:dataOutputAssociation></bpmn:task>
-    <bpmn:task id="T_Review" name="Review alert"><bpmn:incoming>F11</bpmn:incoming><bpmn:outgoing>F14</bpmn:outgoing></bpmn:task>
-    <bpmn:task id="T_Ask" name="Ask AI assistant about the transaction"><bpmn:incoming>F14</bpmn:incoming><bpmn:outgoing>F15</bpmn:outgoing></bpmn:task>
-    <bpmn:task id="T_Text" name="Text cardholder: Was this you?"><bpmn:incoming>F16</bpmn:incoming><bpmn:outgoing>F17</bpmn:outgoing></bpmn:task>
-    <bpmn:exclusiveGateway id="GW_Card" name="Cardholder says?"><bpmn:incoming>F17</bpmn:incoming><bpmn:outgoing>F_Me</bpmn:outgoing><bpmn:outgoing>F_NotMe</bpmn:outgoing></bpmn:exclusiveGateway>
-    <bpmn:endEvent id="End_Closed" name="Alert closed (no fraud)"><bpmn:incoming>F_Me</bpmn:incoming></bpmn:endEvent>
-    <bpmn:task id="T_Block" name="Block card and reissue"><bpmn:incoming>F_NotMe</bpmn:incoming><bpmn:outgoing>F18</bpmn:outgoing></bpmn:task>
-    <bpmn:endEvent id="End_Blocked" name="Card blocked"><bpmn:incoming>F18</bpmn:incoming></bpmn:endEvent>
-    <bpmn:task id="T_AI" name="Answer using transaction and score history"><bpmn:incoming>F15</bpmn:incoming><bpmn:outgoing>F16</bpmn:outgoing><bpmn:property id="Prop_AI" name="__targetRef_placeholder" /><bpmn:dataInputAssociation id="DA_Read"><bpmn:sourceRef>DS_Scores</bpmn:sourceRef><bpmn:targetRef>Prop_AI</bpmn:targetRef></bpmn:dataInputAssociation></bpmn:task>
+    <bpmn:startEvent id="Start" name="Card transaction">
+      <bpmn:outgoing>F1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="T_SendReq" name="Send auth request to issuer">
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:outgoing>F2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="T_Return" name="Return response to merchant">
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End_Merchant" name="Merchant gets response">
+      <bpmn:incoming>F13</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:task id="T_Receive" name="Receive auth request">
+      <bpmn:incoming>F2</bpmn:incoming>
+      <bpmn:outgoing>F3</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="T_Respond" name="Send approve or decline">
+      <bpmn:incoming>F_Approve</bpmn:incoming>
+      <bpmn:incoming>F_Decline</bpmn:incoming>
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="GW_Split">
+      <bpmn:incoming>F3</bpmn:incoming>
+      <bpmn:outgoing>F4</bpmn:outgoing>
+      <bpmn:outgoing>F5</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:task id="T_Rules" name="Run fraud rules">
+      <bpmn:incoming>F4</bpmn:incoming>
+      <bpmn:outgoing>F6</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="GW_Join">
+      <bpmn:incoming>F6</bpmn:incoming>
+      <bpmn:incoming>F7</bpmn:incoming>
+      <bpmn:outgoing>F8</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:exclusiveGateway id="GW_Result" name="Rules + ML result?">
+      <bpmn:incoming>F8</bpmn:incoming>
+      <bpmn:outgoing>F_Approve</bpmn:outgoing>
+      <bpmn:outgoing>F_Decline</bpmn:outgoing>
+      <bpmn:outgoing>F_Refer</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="T_Alert" name="Create fraud alert">
+      <bpmn:incoming>F_Refer</bpmn:incoming>
+      <bpmn:outgoing>F9</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="GW_Both">
+      <bpmn:incoming>F9</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:task id="T_ML" name="Score transaction with custom ML model">
+      <bpmn:incoming>F5</bpmn:incoming>
+      <bpmn:outgoing>F7</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DA_Write">
+        <bpmn:targetRef>DS_Scores</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:task id="T_Review" name="Review alert">
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F14</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="T_Ask" name="Ask AI assistant about the transaction">
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="T_Text" name="Text cardholder: Was this you?">
+      <bpmn:incoming>F16</bpmn:incoming>
+      <bpmn:outgoing>F17</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="GW_Card" name="Cardholder says?">
+      <bpmn:incoming>F17</bpmn:incoming>
+      <bpmn:outgoing>F_Me</bpmn:outgoing>
+      <bpmn:outgoing>F_NotMe</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Closed" name="Alert closed (no fraud)">
+      <bpmn:incoming>F_Me</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:task id="T_Block" name="Block card and reissue">
+      <bpmn:incoming>F_NotMe</bpmn:incoming>
+      <bpmn:outgoing>F18</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End_Blocked" name="Card blocked">
+      <bpmn:incoming>F18</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:task id="T_AI" name="Answer using transaction and score history">
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:outgoing>F16</bpmn:outgoing>
+      <bpmn:property id="Prop_AI" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DA_Read">
+        <bpmn:sourceRef>DS_Scores</bpmn:sourceRef>
+        <bpmn:targetRef>Prop_AI</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+    </bpmn:task>
     <bpmn:dataStoreReference id="DS_Scores" name="Fraud score history" />
     <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="T_SendReq" />
     <bpmn:sequenceFlow id="F2" sourceRef="T_SendReq" targetRef="T_Receive" />
@@ -82,64 +157,254 @@
     <bpmn:sequenceFlow id="F_Me" name="It was me" sourceRef="GW_Card" targetRef="End_Closed" />
     <bpmn:sequenceFlow id="F_NotMe" name="Not me" sourceRef="GW_Card" targetRef="T_Block" />
     <bpmn:sequenceFlow id="F18" sourceRef="T_Block" targetRef="End_Blocked" />
-    <bpmn:textAnnotation id="Ann1"><bpmn:text>What changed: rules and an ML model now check every transaction in parallel, inside the 100 ms auth window. Every score is saved, and analysts can ask an AI assistant about any alert.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="Ann1">
+      <bpmn:text>What changed: rules and an ML model now check every transaction in parallel, inside the 100 ms auth window. Every score is saved, and analysts can ask an AI assistant about any alert.</bpmn:text>
+    </bpmn:textAnnotation>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_ToBe">
     <bpmndi:BPMNPlane id="Plane_ToBe" bpmnElement="Collab_ToBe">
-      <bpmndi:BPMNShape id="Pool_di" bpmnElement="Pool" isHorizontal="true"><dc:Bounds x="160" y="80" width="1850" height="970" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Network_di" bpmnElement="Lane_Network" isHorizontal="true"><dc:Bounds x="190" y="80" width="1820" height="130" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Issuer_di" bpmnElement="Lane_Issuer" isHorizontal="true"><dc:Bounds x="190" y="210" width="1820" height="130" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Rules_di" bpmnElement="Lane_Rules" isHorizontal="true"><dc:Bounds x="190" y="340" width="1820" height="360" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Ops_di" bpmnElement="Lane_Ops" isHorizontal="true"><dc:Bounds x="190" y="700" width="1820" height="220" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_AI_di" bpmnElement="Lane_AI" isHorizontal="true"><dc:Bounds x="190" y="920" width="1820" height="130" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start"><dc:Bounds x="232" y="127" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="200" y="167" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_SendReq_di" bpmnElement="T_SendReq"><dc:Bounds x="310" y="105" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Return_di" bpmnElement="T_Return"><dc:Bounds x="1250" y="105" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="End_Merchant_di" bpmnElement="End_Merchant"><dc:Bounds x="1402" y="127" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1370" y="167" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Receive_di" bpmnElement="T_Receive"><dc:Bounds x="460" y="235" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Respond_di" bpmnElement="T_Respond"><dc:Bounds x="1110" y="235" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="GW_Split_di" bpmnElement="GW_Split"><dc:Bounds x="595" y="380" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Rules_di" bpmnElement="T_Rules"><dc:Bounds x="680" y="365" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="GW_Join_di" bpmnElement="GW_Join"><dc:Bounds x="855" y="380" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="GW_Result_di" bpmnElement="GW_Result" isMarkerVisible="true"><dc:Bounds x="955" y="380" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="990" y="355" width="100" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Alert_di" bpmnElement="T_Alert"><dc:Bounds x="1040" y="465" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="GW_Both_di" bpmnElement="GW_Both"><dc:Bounds x="1175" y="480" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_ML_di" bpmnElement="T_ML"><dc:Bounds x="680" y="590" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Review_di" bpmnElement="T_Review"><dc:Bounds x="1240" y="720" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Ask_di" bpmnElement="T_Ask"><dc:Bounds x="1390" y="720" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Text_di" bpmnElement="T_Text"><dc:Bounds x="1540" y="720" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="GW_Card_di" bpmnElement="GW_Card" isMarkerVisible="true"><dc:Bounds x="1715" y="735" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1700" y="720" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="End_Closed_di" bpmnElement="End_Closed"><dc:Bounds x="1822" y="742" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1790" y="782" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_Block_di" bpmnElement="T_Block"><dc:Bounds x="1790" y="820" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="End_Blocked_di" bpmnElement="End_Blocked"><dc:Bounds x="1942" y="842" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1910" y="882" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="T_AI_di" bpmnElement="T_AI"><dc:Bounds x="1390" y="945" width="100" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="DS_Scores_di" bpmnElement="DS_Scores"><dc:Bounds x="930" y="605" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="990" y="617" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Ann1_di" bpmnElement="Ann1"><dc:Bounds x="560" y="95" width="420" height="60" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="268" y="145" /><di:waypoint x="310" y="145" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="410" y="145" /><di:waypoint x="510" y="145" /><di:waypoint x="510" y="235" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="560" y="275" /><di:waypoint x="620" y="275" /><di:waypoint x="620" y="380" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4"><di:waypoint x="645" y="405" /><di:waypoint x="680" y="405" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5"><di:waypoint x="620" y="430" /><di:waypoint x="620" y="630" /><di:waypoint x="680" y="630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6"><di:waypoint x="780" y="405" /><di:waypoint x="855" y="405" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F7_di" bpmnElement="F7"><di:waypoint x="780" y="630" /><di:waypoint x="880" y="630" /><di:waypoint x="880" y="430" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F8_di" bpmnElement="F8"><di:waypoint x="905" y="405" /><di:waypoint x="955" y="405" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F_Approve_di" bpmnElement="F_Approve"><di:waypoint x="980" y="380" /><di:waypoint x="980" y="265" /><di:waypoint x="1110" y="265" /><bpmndi:BPMNLabel><dc:Bounds x="990" y="245" width="45" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F_Decline_di" bpmnElement="F_Decline"><di:waypoint x="1005" y="405" /><di:waypoint x="1140" y="405" /><di:waypoint x="1140" y="315" /><bpmndi:BPMNLabel><dc:Bounds x="1010" y="412" width="120" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F_Refer_di" bpmnElement="F_Refer"><di:waypoint x="980" y="430" /><di:waypoint x="980" y="505" /><di:waypoint x="1040" y="505" /><bpmndi:BPMNLabel><dc:Bounds x="988" y="450" width="35" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F9_di" bpmnElement="F9"><di:waypoint x="1140" y="505" /><di:waypoint x="1175" y="505" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1200" y="480" /><di:waypoint x="1200" y="315" /><bpmndi:BPMNLabel><dc:Bounds x="1206" y="440" width="45" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="1200" y="530" /><di:waypoint x="1200" y="760" /><di:waypoint x="1240" y="760" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="1210" y="275" /><di:waypoint x="1300" y="275" /><di:waypoint x="1300" y="185" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="1350" y="145" /><di:waypoint x="1402" y="145" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="1340" y="760" /><di:waypoint x="1390" y="760" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15"><di:waypoint x="1440" y="800" /><di:waypoint x="1440" y="945" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16"><di:waypoint x="1490" y="985" /><di:waypoint x="1590" y="985" /><di:waypoint x="1590" y="800" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17"><di:waypoint x="1640" y="760" /><di:waypoint x="1715" y="760" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F_Me_di" bpmnElement="F_Me"><di:waypoint x="1765" y="760" /><di:waypoint x="1822" y="760" /><bpmndi:BPMNLabel><dc:Bounds x="1762" y="742" width="55" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F_NotMe_di" bpmnElement="F_NotMe"><di:waypoint x="1740" y="785" /><di:waypoint x="1740" y="860" /><di:waypoint x="1790" y="860" /><bpmndi:BPMNLabel><dc:Bounds x="1748" y="810" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18"><di:waypoint x="1890" y="860" /><di:waypoint x="1942" y="860" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DA_Write_di" bpmnElement="DA_Write"><di:waypoint x="730" y="670" /><di:waypoint x="730" y="690" /><di:waypoint x="910" y="690" /><di:waypoint x="910" y="630" /><di:waypoint x="930" y="630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DA_Read_di" bpmnElement="DA_Read"><di:waypoint x="955" y="655" /><di:waypoint x="955" y="985" /><di:waypoint x="1390" y="985" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Pool_di" bpmnElement="Pool" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="1850" height="970" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_AI_di" bpmnElement="Lane_AI" isHorizontal="true">
+        <dc:Bounds x="190" y="920" width="1820" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Ops_di" bpmnElement="Lane_Ops" isHorizontal="true">
+        <dc:Bounds x="190" y="700" width="1820" height="220" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Rules_di" bpmnElement="Lane_Rules" isHorizontal="true">
+        <dc:Bounds x="190" y="340" width="1820" height="360" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Issuer_di" bpmnElement="Lane_Issuer" isHorizontal="true">
+        <dc:Bounds x="190" y="210" width="1820" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Network_di" bpmnElement="Lane_Network" isHorizontal="true">
+        <dc:Bounds x="190" y="80" width="1820" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="232" y="127" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="200" y="167" width="100" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_SendReq_di" bpmnElement="T_SendReq">
+        <dc:Bounds x="310" y="105" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Return_di" bpmnElement="T_Return">
+        <dc:Bounds x="1250" y="105" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Merchant_di" bpmnElement="End_Merchant">
+        <dc:Bounds x="1402" y="127" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1370" y="167" width="100" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Receive_di" bpmnElement="T_Receive">
+        <dc:Bounds x="460" y="235" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Respond_di" bpmnElement="T_Respond">
+        <dc:Bounds x="1110" y="235" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Split_di" bpmnElement="GW_Split">
+        <dc:Bounds x="595" y="380" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Rules_di" bpmnElement="T_Rules">
+        <dc:Bounds x="680" y="365" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Join_di" bpmnElement="GW_Join">
+        <dc:Bounds x="855" y="380" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Result_di" bpmnElement="GW_Result" isMarkerVisible="true">
+        <dc:Bounds x="955" y="380" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="990" y="355" width="100" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Alert_di" bpmnElement="T_Alert">
+        <dc:Bounds x="1040" y="465" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Both_di" bpmnElement="GW_Both">
+        <dc:Bounds x="1175" y="480" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_ML_di" bpmnElement="T_ML">
+        <dc:Bounds x="680" y="590" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Review_di" bpmnElement="T_Review">
+        <dc:Bounds x="1240" y="720" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Ask_di" bpmnElement="T_Ask">
+        <dc:Bounds x="1390" y="720" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Text_di" bpmnElement="T_Text">
+        <dc:Bounds x="1540" y="720" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Card_di" bpmnElement="GW_Card" isMarkerVisible="true">
+        <dc:Bounds x="1715" y="735" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1700" y="720" width="90" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Closed_di" bpmnElement="End_Closed">
+        <dc:Bounds x="1822" y="742" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1790" y="782" width="100" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Block_di" bpmnElement="T_Block">
+        <dc:Bounds x="1790" y="820" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Blocked_di" bpmnElement="End_Blocked">
+        <dc:Bounds x="1942" y="842" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1910" y="882" width="100" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_AI_di" bpmnElement="T_AI">
+        <dc:Bounds x="1390" y="945" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DS_Scores_di" bpmnElement="DS_Scores">
+        <dc:Bounds x="930" y="605" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="990" y="617" width="110" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Ann1_di" bpmnElement="Ann1">
+        <dc:Bounds x="560" y="95" width="420" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="268" y="145" />
+        <di:waypoint x="310" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="410" y="145" />
+        <di:waypoint x="510" y="145" />
+        <di:waypoint x="510" y="235" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="560" y="275" />
+        <di:waypoint x="620" y="275" />
+        <di:waypoint x="620" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <di:waypoint x="645" y="405" />
+        <di:waypoint x="680" y="405" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5">
+        <di:waypoint x="620" y="430" />
+        <di:waypoint x="620" y="630" />
+        <di:waypoint x="680" y="630" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6">
+        <di:waypoint x="780" y="405" />
+        <di:waypoint x="855" y="405" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7_di" bpmnElement="F7">
+        <di:waypoint x="780" y="630" />
+        <di:waypoint x="880" y="630" />
+        <di:waypoint x="880" y="430" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F8_di" bpmnElement="F8">
+        <di:waypoint x="905" y="405" />
+        <di:waypoint x="955" y="405" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Approve_di" bpmnElement="F_Approve">
+        <di:waypoint x="980" y="380" />
+        <di:waypoint x="980" y="265" />
+        <di:waypoint x="1110" y="265" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="990" y="245" width="45" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Decline_di" bpmnElement="F_Decline">
+        <di:waypoint x="1005" y="405" />
+        <di:waypoint x="1140" y="405" />
+        <di:waypoint x="1140" y="315" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1010" y="412" width="120" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Refer_di" bpmnElement="F_Refer">
+        <di:waypoint x="980" y="430" />
+        <di:waypoint x="980" y="505" />
+        <di:waypoint x="1040" y="505" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="988" y="450" width="35" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F9_di" bpmnElement="F9">
+        <di:waypoint x="1140" y="505" />
+        <di:waypoint x="1175" y="505" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10">
+        <di:waypoint x="1200" y="480" />
+        <di:waypoint x="1200" y="315" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1206" y="440" width="45" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11">
+        <di:waypoint x="1200" y="530" />
+        <di:waypoint x="1200" y="760" />
+        <di:waypoint x="1240" y="760" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12">
+        <di:waypoint x="1210" y="275" />
+        <di:waypoint x="1300" y="275" />
+        <di:waypoint x="1300" y="185" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13">
+        <di:waypoint x="1350" y="145" />
+        <di:waypoint x="1402" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14">
+        <di:waypoint x="1340" y="760" />
+        <di:waypoint x="1390" y="760" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15">
+        <di:waypoint x="1440" y="800" />
+        <di:waypoint x="1440" y="945" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16">
+        <di:waypoint x="1490" y="985" />
+        <di:waypoint x="1590" y="985" />
+        <di:waypoint x="1590" y="800" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17">
+        <di:waypoint x="1640" y="760" />
+        <di:waypoint x="1715" y="760" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Me_di" bpmnElement="F_Me">
+        <di:waypoint x="1765" y="760" />
+        <di:waypoint x="1822" y="760" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1762" y="742" width="55" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_NotMe_di" bpmnElement="F_NotMe">
+        <di:waypoint x="1740" y="785" />
+        <di:waypoint x="1740" y="860" />
+        <di:waypoint x="1790" y="860" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1748" y="810" width="40" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18">
+        <di:waypoint x="1890" y="860" />
+        <di:waypoint x="1942" y="860" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA_Write_di" bpmnElement="DA_Write">
+        <di:waypoint x="730" y="670" />
+        <di:waypoint x="730" y="690" />
+        <di:waypoint x="910" y="690" />
+        <di:waypoint x="910" y="630" />
+        <di:waypoint x="930" y="630" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA_Read_di" bpmnElement="DA_Read">
+        <di:waypoint x="955" y="655" />
+        <di:waypoint x="955" y="985" />
+        <di:waypoint x="1390" y="985" />
+      </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
 </bpmn:definitions>

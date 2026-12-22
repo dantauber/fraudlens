@@ -1,45 +1,152 @@
 # Portfolio Project Technical Requirements
 
-Purpose: the technical requirements for building and demoing FraudLens as a portfolio project, such as where the sample data comes from and how the demo is set up.
+Purpose: how FraudLens gets built and demoed as a portfolio project. This covers what only applies because it's a portfolio project, such as the simulated data, budget, demo, and deadlines.
 
-> Status: placeholder. Fill in each section and remove the TODOs as you go.
+> Status: draft. Nothing is built or deployed yet. TODO marks what's still open.
+
+The [business requirements](fraudlens-business-requirements.md) and [technical requirements](fraudlens-technical-requirements.md) are written the way they'd be for a real customer.
 
 ## Goals
 
-TODO: What the portfolio project needs to show, who it's for, and the deadline.
+Show an end-to-end fraud analyzer on AWS: a custom-trained model that scores transactions, and Claude explaining the results and answering an analyst's questions. The audience is recruiters and interviewers.
+
+## Timeline
+
+| When | What |
+|---|---|
+| December 31, 2026 | Working demo, README, design doc, screenshots, and demo video |
+| First week of January 2027 | Comparison of a small model with Claude, and the write-up |
+
+The December 31 version includes:
+
+- Data prep job on EC2
+- Custom-trained model on SageMaker, with SHAP for the reasons behind each score
+- Web app on CloudFront, Cognito, API Gateway, and Lambda
+- Claude on Bedrock with MCP tools and Guardrails
+
+This is the POV described in the customer docs. The production items in those docs won't be built.
 
 ## Sample data sources
 
-TODO: Which datasets are used, where they come from, license terms, and any synthetic data.
+- **Main dataset:** [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-detection), a public set of simulated card transactions from 2019 and 2020 (CC0 license). It stands in for Northwind's historical transactions.
+- **Added by this project:** simulated IP addresses and devices, which Sparkov doesn't have. The EC2 data prep job adds them. They're for the analyst's questions, and the model doesn't use them.
+
+Simulated data doesn't predict real fraud. The write-up and README both need to say so.
 
 ## Data preparation
 
-TODO: How raw data gets cleaned, split, and loaded. Remember that `data/` is never committed.
+The [technical requirements](fraudlens-technical-requirements.md) describe the data prep job. For this project, it also:
+
+- Adds the simulated IP addresses and devices
+- Drops street address and job
+- Keeps name and home city, which analysts can see, and adds a customer ID for Claude to use instead of the name
+- Keeps age range and gender for group totals only
+- Builds the demo queue
+
+Data is split by date:
+
+| Split | Dates | Rows (estimated) | Purpose |
+|---|---|---|---|
+| Training | Jan 2019 to Mar 2020 | 1.1M | Train the model |
+| Validation | Apr to mid-Jun 2020 | 200K | Tune it and set thresholds |
+| Test | Mid-Jun to Nov 2020 | 415K | Final metrics, run once |
+| Demo | Dec 2020 | 140K | Transactions for the demo |
+
+`data/` is never committed.
+
+TODO: Confirm row counts after the download, and set the exact June cutoff date.
 
 ## Environments
 
-TODO: What runs on the Mac versus EC2, and which AWS services and regions are used. See the README and CLAUDE.md for current setup.
+Everything on AWS runs in us-west-2.
+
+| Where | What runs there |
+|---|---|
+| Mac | Development and offline tests. Nothing calls AWS. |
+| EC2 (Ubuntu) | The batch data prep step only |
+| SageMaker | Model training and the serverless endpoint |
+| CloudFront and S3 | The web page |
+| Cognito | Login |
+| API Gateway and Lambda | The web app backend: scoring and chat |
+| Bedrock | Claude, with Guardrails |
+| Athena | SQL queries over the data in S3 |
+
+### Mac setup
+
+See the [README](../README.md#run-it-locally).
+
+### EC2 setup
+
+For the data prep step, once it's built. Attach an IAM instance role to the instance and let it supply the credentials. Don't put AWS access keys on the machine.
+
+```bash
+uv sync --all-extras
+cp .env.example .env
+```
+
+Fill in `.env` and remove the `AWS_PROFILE` line, which is only for local use.
 
 ## AWS account and cost controls
 
-TODO: Budget, billing alerts, and how resources get shut down after demos.
+- **Budget cap:** $100 for the POV.
+- **Shutdown:** delete the SageMaker endpoint after each run.
+
+TODO: Billing alerts, and shutdown steps for everything else, including the EC2 instance.
 
 ## Repo and tooling
 
-TODO: Repo layout, branching, CI, linting, and dependency management.
+- Python 3.11, with uv for dependencies
+- ruff for linting and formatting, pytest for tests
+- GitHub Actions runs ruff and pytest on every push and pull request
+- Tests run offline and make no AWS calls
+- Code is in `src/fraudlens`, tests are in `tests`, and docs are in `docs`
+- The `fraudlens` command is a stub that prints help text. The web app is the main interface.
+
+TODO: Branching approach.
 
 ## Demo setup
 
-TODO: Step-by-step demo script, sample queries, and what to show in what order.
+The demo queue has about 200 transactions from December 2020:
+
+| Type | Count |
+|---|---|
+| Fraud | About 100 |
+| Normal | About 60 |
+| Legitimate but unusual | About 40 |
+
+- The presenter can pull a random transaction, a fraud one, or a tricky one.
+- The true answer stays hidden until the presenter reveals it.
+- The extra fraud is deliberate, and the demo should say so. Metrics come only from the test set, where fraud stays at its natural rate of about 0.5%.
+
+Sample questions for Claude are in the MCP tools section of the [technical requirements](fraudlens-technical-requirements.md#mcp-tools).
+
+TODO: Step-by-step demo script.
+
+## Comparison: small model vs Claude
+
+This happens in the first week of January and isn't part of the December 31 version. The result is a short write-up comparing a small model with Claude.
+
+TODO: Sample size.
 
 ## Deliverables
 
-TODO: What gets published (repo, write-up, video, LinkedIn post) and where.
+By December 31:
+
+- GitHub repo with a README and design doc
+- Screenshots
+- Demo video
+- LinkedIn post, which Dan will post himself
+
+First week of January:
+
+- Comparison write-up
+
+TODO: Where the video and write-up get published.
 
 ## Fictional case study disclaimer
 
-TODO: Wording that makes clear Northwind is a fictional client.
+"Northwind Card Services is a fictional client, and all of the transaction data is simulated."
 
 ## Open questions
 
-TODO: Decisions still to make.
+- When does the repo go public?

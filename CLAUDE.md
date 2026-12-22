@@ -9,8 +9,12 @@
 ## Where things run
 
 - **Mac (Intel): dev and offline tests only.** Install with `uv sync --extra dev`. Don't install the sagemaker extra here.
-- **EC2 (Ubuntu): anything that calls AWS**, including Bedrock, SageMaker, and Athena. Install with `uv sync --all-extras`. Credentials come from the attached IAM instance role.
-- No AWS access keys on the instance or in the repo.
+- **EC2 (Ubuntu): the batch data prep step only.** Install with `uv sync --all-extras`. Credentials come from the attached IAM instance role.
+- **SageMaker: model training and the serverless endpoint.** Delete the endpoint after each run.
+- **CloudFront, Cognito, and API Gateway: the front of the web app.** CloudFront serves the page from S3, Cognito handles login, and API Gateway routes requests to Lambda.
+- **Lambda: the web app backend.** Scoring runs the rules and calls the SageMaker endpoint. Chat calls Claude on Bedrock with Guardrails and runs the MCP tools, which query Athena. Credentials come from each function's IAM role.
+- Everything on AWS runs in us-west-2.
+- No AWS access keys on EC2, in Lambda, or in the repo.
 - CI runs on Ubuntu with the dev extra only and has no AWS credentials.
 
 ## Tests
@@ -22,8 +26,12 @@
 
 - Never commit secrets, `.env`, or anything in `data/`.
 - `.env.example` holds placeholders only.
+- Don't send customer names to Claude. Prompts and MCP tool results use a customer ID instead.
 
 ## Docs
 
+- `docs/fraudlens-business-requirements.md` and `docs/fraudlens-technical-requirements.md` are written for the customer, Northwind. Keep portfolio details out of them, such as the simulated data, budget, demo, and ship date.
+- Portfolio details go in `docs/portfolio-project-requirements.md`. The budget figure appears only there.
+- The business requirements come from a Word doc, which is the source of truth. Change the Word doc and the `.md` together.
 - No em-dashes.
 - Keep the tone casual-professional. It shouldn't read as AI-generated.

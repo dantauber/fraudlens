@@ -1,39 +1,95 @@
 # FraudLens
 
-A card fraud analyzer using Python risk signals, Claude on Amazon Bedrock, an MCP server, and a small model vs Claude comparison
+FraudLens is a card fraud analyzer designed for AWS. A custom-trained machine learning model scores how risky a transaction is. Then Claude explains the result and answers the fraud analyst's questions in plain English.
 
-This is the project scaffold. The analyzer itself isn't built yet.
+> **Status: design stage.** Nothing is deployed on AWS yet and there are no results. The repo has the design docs, diagrams, and a Python project scaffold with tests and CI. The rest of this page describes the plan.
 
-## Setup
+This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is simulated.
 
-You'll need [uv](https://docs.astral.sh/uv/). It installs Python 3.11 for you if you don't have it.
+## Who does what
 
-### Local dev (macOS)
+| | Job | Runs on |
+|---|---|---|
+| **Fraud model** | Scores each transaction from 0 to 1 for risk. Custom-trained on this project's data with XGBoost. | Amazon SageMaker |
+| **Rules** | Check for known warning signs. | AWS Lambda |
+| **Claude** | Explains the result and answers follow-up questions. It doesn't score transactions. | Amazon Bedrock |
+| **Analyst** | Reviews the transaction, asks questions, and makes the call on anything referred for review. | Web browser |
 
-For building and offline tests. Nothing here calls AWS.
+The rules and the model score combine into one result:
+
+- **Decline:** the model score is very high, or a rule calls for it. The model can decline a transaction on its own.
+- **Refer:** the score is in the middle, so an analyst reviews it.
+- **Approve:** the score is low and no rule objects.
+
+The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up, and each rule reports its own name. The exact score cutoffs will be picked from the validation data.
+
+## Architecture
+
+![Planned AWS architecture: EC2 prepares the data, SageMaker trains the fraud model, S3 stores the data, and a serverless web app handles scoring and questions](docs/architecture.drawio.svg)
+
+1. **Prepare.** A batch job on EC2 cleans the data, swaps card numbers for tokens using a KMS key, adds simulated IP addresses and devices, builds the model features, and saves everything to S3. EC2 is only used for this step.
+2. **Train.** SageMaker trains the fraud model on those features and hosts it on a serverless endpoint.
+3. **Score.** The analyst signs in through Cognito to a serverless web app, served by CloudFront, and pulls a transaction the model hasn't seen. A Lambda function runs the rules, calls the model, and returns the result.
+4. **Investigate.** The analyst asks questions. A second Lambda function gives Claude a set of MCP tools, which look up the answers in S3 using Athena. Bedrock Guardrails check the questions and answers.
+
+Everything runs in the us-west-2 region. To keep costs down, the SageMaker endpoint gets deleted after each run.
+
+### Two diagram versions
+
+There are two versions of the architecture diagram. Both are current and show the same design:
+
+- [architecture.drawio.svg](docs/architecture.drawio.svg) (shown above) is the portfolio version, with the simulated demo data. The README and design doc use it.
+- [architecture-customer.drawio.svg](docs/architecture-customer.drawio.svg) is written as if for a real customer, using their own transaction history. The business and technical requirements use it.
+
+If the design changes, update both.
+
+## What an analyst can ask
+
+- Why was this transaction flagged?
+- What other transactions look like this one?
+- Who else has used this IP address or device?
+- Which home cities have the most fraud?
+- Is the model fair across age groups?
+
+**Why MCP tools?** These questions are about rows in a table, and they need exact answers. Each tool runs a preset SQL query, so Claude works from real query results and doesn't write its own SQL. Each answer shows which queries ran. If the data can't answer a question, Claude says so and the question gets logged.
+
+## Data
+
+The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-detection), a public set of simulated card transactions from 2019 and 2020 (CC0 license). It's split by date, so the model is always tested on transactions newer than the ones it learned from.
+
+| Split | Dates | Rows (estimated) | Purpose |
+|---|---|---|---|
+| Training | Jan 2019 to Mar 2020 | 1.1M | Train the model |
+| Validation | Apr to mid-Jun 2020 | 200K | Tune it and set thresholds |
+| Test | Mid-Jun to Nov 2020 | 415K | Final metrics, run once |
+| Demo | Dec 2020 | 140K | Transactions for the demo |
+
+What to keep in mind:
+
+- **Simulated data doesn't predict real fraud.** Any results will show how the approach works on this dataset, not how it would do at a real card issuer.
+- **The IP addresses and devices are made up.** Sparkov doesn't have them, so this project adds them for the analyst's questions. The model doesn't use them.
+- **The demo has extra fraud on purpose.** It uses about 200 transactions, and about half are fraud. Metrics will come only from the test set, which keeps its natural fraud rate of about 0.5%.
+
+## Security and responsible AI
+
+- **Card numbers:** full card numbers stay in the EC2 prepare step. Everything after that uses tokens.
+- **Age and gender:** used only for group totals, such as checking the model for fairness. They're never used to score a transaction or judge one person. The model also leaves out ZIP code and city.
+- **Customer details:** analysts can see a customer's name and home city. The app gives Claude a customer ID instead of the name. Street address and job are dropped during data prep.
+- **Bedrock Guardrails:** block full card numbers, CVVs, and PINs in the chat, along with questions that ask Claude to judge someone by age, gender, or other protected traits.
+- **PCI:** designed to align with PCI DSS v4.0.1. It hasn't been assessed.
+
+## Business process
+
+The [to-be process](docs/bpmn/to-be.svg) shows where scoring and the AI assistant fit into a fraud team's work. The [as-is process](docs/bpmn/as-is.svg) shows the same work without them. Both are BPMN diagrams, and the editable files are in [docs/bpmn](docs/bpmn/).
+
+## Run it locally
+
+For now, this gets you a command that prints help text, plus the tests. You'll need [uv](https://docs.astral.sh/uv/), and nothing here calls AWS.
 
 ```bash
 uv sync --extra dev
-```
-
-### Cloud runs (EC2, Ubuntu)
-
-For anything that uses Bedrock, SageMaker, or Athena. Attach an IAM instance role to the instance and let it supply the credentials. Don't put AWS access keys on the machine.
-
-```bash
-uv sync --all-extras
-cp .env.example .env
-```
-
-Fill in `.env` and remove the `AWS_PROFILE` line, which is only for local use.
-
-## Run
-
-```bash
 uv run fraudlens
 ```
-
-For now this prints the help text.
 
 To run the checks:
 
@@ -41,6 +97,33 @@ To run the checks:
 uv run ruff check
 uv run pytest
 ```
+
+## Still to come
+
+By December 31, 2026:
+
+- [ ] Data preparation job
+- [ ] Trained model and test results
+- [ ] Web app with scoring, chat, and Guardrails
+- [ ] Screenshots and a demo video
+
+First week of January 2027:
+
+- [ ] Write-up comparing a small model with Claude
+
+In the design for production, but not planned here: a live transaction feed, a real-time model endpoint, and EventBridge alerts.
+
+## Docs
+
+Written as they would be for a customer:
+
+- [Business requirements](docs/fraudlens-business-requirements.md) (draft)
+- [Technical requirements and architecture](docs/fraudlens-technical-requirements.md) (draft)
+
+About this project:
+
+- [Design doc](docs/DESIGN.md)
+- [Portfolio project requirements](docs/portfolio-project-requirements.md) (draft): data, budget, demo, and timeline
 
 ## License
 

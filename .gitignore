@@ -28,3 +28,6 @@ htmlcov/
 data/
 results/*.jsonl
 results/*.csv
+
+# Private keys
+*.pem

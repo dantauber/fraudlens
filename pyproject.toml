@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["duckdb", "pytest", "ruff"]
 sagemaker = ["sagemaker", "boto3"]
 
 [project.scripts]

@@ -138,6 +138,14 @@ The endpoint runs that file in AWS's XGBoost 3.2-0 container. The settings it ne
 uv run fraudlens check-endpoint
 ```
 
+To try Claude's lookup tools on the local data, without AWS:
+
+```bash
+uv run python -m fraudlens.lookup --check --local data/prepared
+```
+
+The [lookup tools doc](docs/lookup-tools.md) lists the tools and has the Athena setup.
+
 To run the checks:
 
 ```bash

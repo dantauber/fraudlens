@@ -2,7 +2,7 @@
 
 FraudLens is a card fraud analyzer designed for AWS. A custom-trained machine learning model scores how risky a transaction is. Then Claude explains the result and answers the fraud analyst's questions in plain English.
 
-> **Status: design stage.** Nothing is deployed on AWS yet and there are no results. The repo has the design docs, diagrams, and the data prep job, with tests and CI. The rest of this page describes the plan.
+> **Status: in progress.** Nothing is deployed on AWS yet. The repo has the design docs, diagrams, data prep job, and a fraud model trained and tested locally, with tests and CI. The AWS parts of this page describe the plan.
 
 This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is simulated.
 
@@ -21,7 +21,23 @@ The rules and the model score combine into one result:
 - **Refer:** the score is in the middle, so an analyst reviews it.
 - **Approve:** the score is low and no rule objects.
 
-The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up, and each rule reports its own name. The exact score cutoffs will be picked from the validation data.
+The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up, and each rule reports its own name. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved.
+
+## Model results
+
+These are from the test set: 416,181 transactions newer than anything the model learned from, with fraud at its natural rate of 0.45%. The rules aren't built yet, so this is the model alone.
+
+| | All cards | Without fraud-only cards |
+|---|---|---|
+| PR-AUC (1.0 is perfect, guessing is about 0.005) | 0.960 | 0.955 |
+| Fraud declined automatically | 73.9% | 72.4% |
+| Fraud sent to an analyst | 16.9% | 17.8% |
+| Fraud missed | 9.2% | 9.8% |
+| Automatic declines that were fraud | 98.9% | 98.8% |
+| Good transactions declined | 16 of 414,294 | 16 of 414,294 |
+| Transactions sent to an analyst | 0.13% | 0.12% |
+
+A few cards in Sparkov have nothing but fraud on them, which could flatter the results, so the second column leaves them out. The scores are high partly because Sparkov's fraud follows simple patterns. Real fraud would be much harder to catch. The [full report](results/model-results.md) covers the cutoffs, the tuning, and example reasons.
 
 ## Architecture
 
@@ -66,9 +82,9 @@ The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-d
 
 What to keep in mind:
 
-- **Simulated data doesn't predict real fraud.** Any results will show how the approach works on this dataset, not how it would do at a real card issuer.
+- **Simulated data doesn't predict real fraud.** The results show how the approach works on this dataset, not how it would do at a real card issuer.
 - **The IP addresses and devices are made up.** Sparkov doesn't have them, so this project adds them for the analyst's questions. The model doesn't use them.
-- **The demo has extra fraud on purpose.** It uses about 200 transactions, and about half are fraud. Metrics will come only from the test set, which keeps its natural fraud rate of about 0.5%.
+- **The demo has extra fraud on purpose.** It uses about 200 transactions, and about half are fraud. Metrics come only from the test set, which keeps its natural fraud rate of about 0.5%.
 
 ## Security and responsible AI
 
@@ -84,7 +100,7 @@ The [to-be process](docs/bpmn/to-be.svg) shows where scoring and the AI assistan
 
 ## Run it locally
 
-For now, this gets you the data prep job and the tests. You'll need [uv](https://docs.astral.sh/uv/), and nothing here calls AWS.
+For now, this gets you the data prep job, the model, and the tests. You'll need [uv](https://docs.astral.sh/uv/), and nothing here calls AWS.
 
 ```bash
 uv sync --extra dev
@@ -98,6 +114,18 @@ uv run fraudlens prep
 
 It takes about a minute, uses about 2 GB of memory, and writes to `data/prepared/`. Git ignores everything in `data/`.
 
+To train the model, then score the test set and write the report:
+
+```bash
+uv run fraudlens train
+```
+
+```bash
+uv run fraudlens evaluate
+```
+
+Training takes about four minutes and saves the model to `data/model/`. The report goes to `results/model-results.md`.
+
 To run the checks:
 
 ```bash
@@ -110,7 +138,7 @@ uv run pytest
 By December 31, 2026:
 
 - [ ] Data preparation job
-- [ ] Trained model and test results
+- [x] Trained model and test results (local, SageMaker is next)
 - [ ] Web app with scoring, chat, and Guardrails
 - [ ] Screenshots and a demo video
 

@@ -17,10 +17,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     prep = commands.add_parser("prep", help="prepare the raw data for training and the demo")
     prep.add_argument("--raw-dir", type=Path, help="folder with the raw Sparkov files")
     prep.add_argument("--out-dir", type=Path, help="where to write the prepared tables")
+    train = commands.add_parser("train", help="train the fraud model and pick the cutoffs")
+    evaluate = commands.add_parser("evaluate", help="score the test set and write the report")
+    for command in (train, evaluate):
+        command.add_argument("--prepared-dir", type=Path, default=Path("data/prepared"))
+        command.add_argument("--model-dir", type=Path, default=Path("data/model"))
+    evaluate.add_argument("--report", type=Path, default=Path("results/model-results.md"))
     args = parser.parse_args(argv)
 
     if args.command == "prep":
         return _prep(args)
+    if args.command == "train":
+        return _train(args)
+    if args.command == "evaluate":
+        return _evaluate(args)
     parser.print_help()
     return 0
 
@@ -29,7 +39,7 @@ def _prep(args: argparse.Namespace) -> int:
     from fraudlens.prep.config import PrepConfig, PrepError
     from fraudlens.prep.pipeline import run
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    _show_progress()
     try:
         manifest = run(PrepConfig.from_env(raw_dir=args.raw_dir, out_dir=args.out_dir))
     except PrepError as error:
@@ -40,3 +50,39 @@ def _prep(args: argparse.Namespace) -> int:
         print(f"{name:<11}{split['rows']:>10,} rows  {split['fraud']:>6,} fraud  {rate:.2%}")
     print("demo queue ", ", ".join(f"{n} {kind}" for kind, n in manifest["demo_queue"].items()))
     return 0
+
+
+def _train(args: argparse.Namespace) -> int:
+    from fraudlens.model.pipeline import run_training
+
+    _show_progress()
+    try:
+        summary = run_training(args.prepared_dir, args.model_dir)
+    except FileNotFoundError as error:
+        return _missing(error, "fraudlens prep")
+    cutoffs = summary["cutoffs"]
+    print(f"Validation PR-AUC {summary['best']['pr_auc']:.3f}")
+    print(f"Refer at {cutoffs['refer']:.3f}, decline at {cutoffs['decline']:.3f}")
+    print(f"Saved to {args.model_dir}. Next: fraudlens evaluate")
+    return 0
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    from fraudlens.model.pipeline import run_evaluation
+
+    try:
+        metrics = run_evaluation(args.prepared_dir, args.model_dir, args.report)["all"]
+    except FileNotFoundError as error:
+        return _missing(error, "fraudlens prep, then fraudlens train")
+    print(f"Test PR-AUC {metrics['pr_auc']:.3f}")
+    print(f"Report written to {args.report}")
+    return 0
+
+
+def _missing(error: FileNotFoundError, command: str) -> int:
+    print(f"Can't find {error.filename}. Run {command} first.", file=sys.stderr)
+    return 1
+
+
+def _show_progress() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")

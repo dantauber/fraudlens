@@ -2,7 +2,7 @@
 
 Purpose: how FraudLens gets built and demoed as a portfolio project. This covers what only applies because it's a portfolio project, such as the simulated data, budget, demo, and deadlines.
 
-> Status: draft. The data prep job is written and runs locally. Nothing is deployed yet. TODO marks what's still open.
+> Status: draft. The data prep job and the fraud model are written and run locally. Nothing is deployed yet. TODO marks what's still open.
 
 The [business requirements](fraudlens-business-requirements.md) and [technical requirements](fraudlens-technical-requirements.md) are written the way they'd be for a real customer.
 
@@ -112,7 +112,7 @@ TODO: Billing alerts, and shutdown steps for everything else, including the EC2 
 - GitHub Actions runs ruff and pytest on every push and pull request
 - Tests run offline and make no AWS calls
 - Code is in `src/fraudlens`, tests are in `tests`, and docs are in `docs`
-- `fraudlens prep` runs the data prep job. The web app is the main interface.
+- `fraudlens prep` runs the data prep job, `fraudlens train` trains the model, and `fraudlens evaluate` scores the test set. The web app is the main interface.
 
 TODO: Branching approach.
 

@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 22, 2026. Nothing is deployed on AWS yet, and there are no results to report.
+> Status: design, December 22, 2026. Nothing is deployed on AWS yet. The model has been trained and tested locally, and the numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
@@ -35,17 +35,23 @@ Simulated data doesn't predict real fraud. The results will only show how the ap
 
 ## 4. Scoring and decisions
 
-The model returns a score from 0 to 1. The rules run next to it, and the two combine into one decision:
+The model returns a score from 0 to 1. The rules, which aren't built yet, will run next to it, and the two combine into one decision:
 
 | Decision | When |
 |---|---|
-| **Decline** | The score is very high, or a rule calls for it. The model can decline on its own. |
-| **Refer** | The score is in the middle, so an analyst decides. |
-| **Approve** | The score is low and no rule objects. |
+| **Decline** | The score is 0.960 or higher, or a rule calls for it. The model can decline on its own. |
+| **Refer** | The score is from 0.113 up to 0.960, so an analyst decides. |
+| **Approve** | The score is below 0.113 and no rule objects. |
 
-The cutoffs come from the validation data, and they're a tradeoff: a lower decline cutoff stops more fraud but turns away more good customers, and a wider middle band gives analysts more work. Age, gender, ZIP code, and city are left out of the model.
+I picked the cutoffs on the validation data to meet two goals: at least 99% of automatic declines are fraud, and at least 95% of fraud is declined or sent to an analyst. They're a tradeoff: a lower decline cutoff stops more fraud but turns away more good customers, and a wider middle band gives analysts more work. Age, gender, ZIP code, and city are left out of the model.
 
-**Every result comes with reasons.** Rules name themselves. For the model, SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "much larger than this customer's usual purchase." The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
+**How it did on the test set.** PR-AUC is 0.960, or 0.955 without the cards that have only fraud on them, which is a quirk of Sparkov. The model declined 74% of the fraud on its own and sent another 17% to an analyst. It wrongly declined 16 of 414,294 good transactions, and analysts would review 0.13% of all transactions.
+
+The model missed 9% of the fraud, compared with 5% on validation, so the 95% goal didn't hold on newer data. I left the cutoffs alone, because adjusting them to fit the test set would make the test meaningless. In production, this is what drift monitoring and retraining are for.
+
+**Why the scores are so high.** I checked for leakage first. Features only use earlier transactions, and there are tests for that. IDs, IP addresses, and devices never reach the model. The likely reason is that Sparkov's fraud follows simple patterns: a model that sees only the amount, hour, and purchase type gets a validation PR-AUC of 0.84, and adding the rest, mostly customer history, brings it to 0.97. Real fraud would be much harder.
+
+**Every result comes with reasons.** Rules name themselves. For the model, SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
 
 **Where SHAP runs:** inside the SageMaker endpoint. The endpoint's default response has only the prediction, so I'll add a short inference script that also returns the SHAP values. XGBoost can calculate them itself, so there's no extra service, and both numbers come from the same model in one call.
 
@@ -100,6 +106,5 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 
 ## 9. Still open
 
-- **Score cutoffs,** which wait on the validation results.
-- **The final rules, features, tool list, and wording for each reason.**
+- **The final rules and tool list.** Adding rules will change the final decisions, so the results above are for the model alone.
 - **Slow chat answers.** A question that takes several Athena queries could outlast one web request, so the page may need to check back for the answer.

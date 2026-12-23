@@ -138,6 +138,14 @@ The endpoint runs that file in AWS's XGBoost 3.2-0 container. The settings it ne
 uv run fraudlens check-endpoint
 ```
 
+To see the analyst page, open it in a browser. On a Mac:
+
+```bash
+open web/index.html
+```
+
+For now it runs on made-up sample cases and says so on screen. It connects to the real scoring and chat once `apiUrl` is set in [config.js](web/config.js).
+
 To run the checks:
 
 ```bash

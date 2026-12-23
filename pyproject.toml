@@ -7,7 +7,7 @@ name = "fraudlens"
 version = "0.1.0"
 description = "A card fraud analyzer using Python risk signals, Claude on Amazon Bedrock, an MCP server, and a small model vs Claude comparison"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Dan Tauber" }]
@@ -20,7 +20,7 @@ dependencies = [
     "pyarrow",
     "scikit-learn",
     "rich",
-    "xgboost==3.0.5", # matches SageMaker's XGBoost 3.0-5 container
+    "xgboost==3.5.0", # experiment: newer than any SageMaker container
 ]
 
 [project.optional-dependencies]
@@ -35,7 +35,7 @@ packages = ["src/fraudlens"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

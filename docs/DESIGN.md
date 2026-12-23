@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 22, 2026. Nothing is deployed on AWS yet. The model has been trained and tested locally, and the numbers are in the [results report](../results/model-results.md).
+> Status: design, December 22, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The rest isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
@@ -53,7 +53,9 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 **Every result comes with reasons.** Rules name themselves. For the model, SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
 
-**Where SHAP runs:** inside the SageMaker endpoint. The endpoint's default response has only the prediction, so I'll add a short inference script that also returns the SHAP values. XGBoost can calculate them itself, so there's no extra service, and both numbers come from the same model in one call.
+**Where SHAP runs:** inside the SageMaker endpoint. The endpoint's default response has only the prediction, so a short [inference script](../src/fraudlens/model/inference.py) also returns the SHAP values. XGBoost can calculate them itself, so there's no extra service, and both numbers come from the same model in one call.
+
+**Getting the script to start on serverless:** AWS's XGBoost container installs the script with pip when it starts, but a serverless endpoint can't write to the container's Python environment. The first deployment failed on that. Setting `PIP_TARGET` to a folder in `/tmp` and `PYTHONPATH` to the script's folder fixed it. After that, 30 transactions got the same scores, SHAP values, and decisions from the endpoint as from the local model.
 
 ## 5. Claude and the analyst's questions
 

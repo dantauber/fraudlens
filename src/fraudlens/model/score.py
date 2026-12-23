@@ -1,7 +1,8 @@
 """Score transactions and get the SHAP values behind each score.
 
-This is the part the SageMaker inference script will reuse. SHAP splits a score into one number per
-feature: positive pushed the score up, negative pushed it down. XGBoost calculates them itself.
+SHAP splits a score into one number per feature: positive pushed the score up, negative pushed it
+down. XGBoost calculates them itself. inference.py does the same for SageMaker, one transaction at a
+time, and a test checks that the two match.
 """
 
 from pathlib import Path

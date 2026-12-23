@@ -2,7 +2,7 @@
 
 FraudLens is a card fraud analyzer designed for AWS. A custom-trained machine learning model scores how risky a transaction is. Then Claude explains the result and answers the fraud analyst's questions in plain English.
 
-> **Status: in progress.** Nothing is deployed on AWS yet. The repo has the design docs, diagrams, data prep job, and a fraud model trained and tested locally, with tests and CI. The AWS parts of this page describe the plan.
+> **Status: in progress.** The fraud model is trained locally and deployed to a SageMaker serverless endpoint, where its scores match the local ones. The repo also has the design docs, diagrams, data prep job, tests, and CI. The other AWS parts of this page describe the plan.
 
 This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is simulated.
 
@@ -100,7 +100,7 @@ The [to-be process](docs/bpmn/to-be.svg) shows where scoring and the AI assistan
 
 ## Run it locally
 
-For now, this gets you the data prep job, the model, and the tests. You'll need [uv](https://docs.astral.sh/uv/), and nothing here calls AWS.
+For now, this gets you the data prep job, the model, and the tests. You'll need [uv](https://docs.astral.sh/uv/), and only the endpoint check at the end calls AWS.
 
 ```bash
 uv sync --extra dev
@@ -126,6 +126,18 @@ uv run fraudlens evaluate
 
 Training takes about four minutes and saves the model to `data/model/`. The report goes to `results/model-results.md`.
 
+To pack the model and its scoring script into `data/model/model.tar.gz`, the file SageMaker loads:
+
+```bash
+uv run fraudlens package
+```
+
+The endpoint runs that file in AWS's XGBoost 3.2-0 container. The settings it needs are at the top of [package.py](src/fraudlens/model/package.py). Once it's deployed, this sends it 30 transactions and compares the scores, SHAP values, and decisions with the local model. It needs AWS credentials:
+
+```bash
+uv run fraudlens check-endpoint
+```
+
 To run the checks:
 
 ```bash
@@ -138,7 +150,9 @@ uv run pytest
 By December 31, 2026:
 
 - [ ] Data preparation job
-- [x] Trained model and test results (local, SageMaker is next)
+- [x] Trained model and test results
+- [x] Model on a SageMaker endpoint
+- [ ] Model training on SageMaker (it was trained locally)
 - [ ] Web app with scoring, chat, and Guardrails
 - [ ] Screenshots and a demo video
 

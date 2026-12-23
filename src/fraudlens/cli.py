@@ -19,8 +19,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     prep.add_argument("--out-dir", type=Path, help="where to write the prepared tables")
     train = commands.add_parser("train", help="train the fraud model and pick the cutoffs")
     evaluate = commands.add_parser("evaluate", help="score the test set and write the report")
-    for command in (train, evaluate):
+    package = commands.add_parser("package", help="pack the model for SageMaker")
+    check = commands.add_parser("check-endpoint", help="compare SageMaker with the local model")
+    check.add_argument("--endpoint-name", default="fraudlens-scoring")
+    for command in (train, evaluate, check):
         command.add_argument("--prepared-dir", type=Path, default=Path("data/prepared"))
+    for command in (train, evaluate, package, check):
         command.add_argument("--model-dir", type=Path, default=Path("data/model"))
     evaluate.add_argument("--report", type=Path, default=Path("results/model-results.md"))
     args = parser.parse_args(argv)
@@ -31,6 +35,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _train(args)
     if args.command == "evaluate":
         return _evaluate(args)
+    if args.command == "package":
+        return _package(args)
+    if args.command == "check-endpoint":
+        return _check_endpoint(args)
     parser.print_help()
     return 0
 
@@ -77,6 +85,38 @@ def _evaluate(args: argparse.Namespace) -> int:
     print(f"Test PR-AUC {metrics['pr_auc']:.3f}")
     print(f"Report written to {args.report}")
     return 0
+
+
+def _package(args: argparse.Namespace) -> int:
+    from fraudlens.model.package import package_model
+
+    try:
+        package = package_model(args.model_dir)
+    except FileNotFoundError as error:
+        return _missing(error, "fraudlens train")
+    print(f"Saved to {package} ({package.stat().st_size / 1e6:.1f} MB)")
+    return 0
+
+
+def _check_endpoint(args: argparse.Namespace) -> int:
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    from fraudlens.model.endpoint import check_endpoint, sagemaker_call
+
+    try:
+        call = sagemaker_call(args.endpoint_name)
+        result = check_endpoint(call, args.prepared_dir, args.model_dir)
+    except FileNotFoundError as error:
+        return _missing(error, "fraudlens prep, then fraudlens train")
+    except (BotoCoreError, ClientError) as error:
+        print(f"The AWS call failed: {error}", file=sys.stderr)
+        return 1
+    print(f"Transactions sent      {result.transactions}")
+    print(f"Biggest score gap      {result.score_gap:.7f}")
+    print(f"Biggest SHAP gap       {result.shap_gap:.7f}")
+    print(f"Decisions that changed {result.decisions_changed}")
+    print("The endpoint matches the local model." if result.matches else "They don't match.")
+    return 0 if result.matches else 1
 
 
 def _missing(error: FileNotFoundError, command: str) -> int:

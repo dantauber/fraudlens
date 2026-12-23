@@ -10,6 +10,7 @@ from fraudlens.cli import main
 from fraudlens.model.cutoffs import pick_cutoffs
 from fraudlens.model.data import load_split
 from fraudlens.model.decision import Cutoffs, decide
+from fraudlens.model.endpoint import check_endpoint
 from fraudlens.model.metrics import measure
 from fraudlens.model.pipeline import run_evaluation, run_training
 from fraudlens.model.score import load_model, score, shap_values
@@ -74,6 +75,22 @@ def test_shap_values_add_up_to_the_score(trained):
     scores = score(model, rows).astype("float64")
     start = np.log(scores / (1 - scores)) - shap.sum(axis=1).to_numpy()
     assert start == pytest.approx(start[0], abs=1e-3)
+
+
+def test_endpoint_check_spots_a_wrong_answer(trained):
+    folder, _, _ = trained
+    model = load_model(folder / "model" / "model.json")
+
+    def endpoint(features, shift=0.0):
+        row = pd.DataFrame([features], dtype="float32")
+        shap = shap_values(model, row).iloc[0].astype(float).to_dict()
+        shap["amount"] += shift
+        return {"score": float(score(model, row)[0]), "shap": shap}
+
+    good = check_endpoint(endpoint, folder / "prepared", folder / "model")
+    assert good.matches and good.transactions == 30
+    bad = check_endpoint(lambda f: endpoint(f, 0.01), folder / "prepared", folder / "model")
+    assert not bad.matches and bad.shap_gap == pytest.approx(0.01, abs=1e-4)
 
 
 def test_report_covers_both_views(trained):

@@ -20,7 +20,7 @@ dependencies = [
     "pyarrow",
     "scikit-learn",
     "rich",
-    "xgboost==3.0.5", # matches SageMaker's XGBoost 3.0-5 container
+    "xgboost==3.0.5", # the endpoint runs 3.2.0, which gives the same scores
 ]
 
 [project.optional-dependencies]

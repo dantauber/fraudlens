@@ -1,6 +1,7 @@
 """Turn a score into approve, refer, or decline.
 
-Plain Python only, so the scoring Lambda function can use it too. The rules aren't part of this yet.
+This is the model's side only. scoring/rules.py adds the fraud rules. Plain Python, so the scoring
+Lambda function can use it too.
 """
 
 from dataclasses import dataclass

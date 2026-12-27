@@ -135,9 +135,11 @@ def _examples(examples: list[dict]) -> str:
     blocks = []
     for e in examples:
         reasons = "\n".join(f"- {r['text']}" for r in e["reasons"])
-        score = e["score"]
-        shown = (
-            "under 0.001" if score < 0.001 else "over 0.999" if score > 0.999 else f"{score:.3f}"
-        )
+        shown = score_text(e["score"])
         blocks.append(f"**{e['decision'].capitalize()}, score {shown}**\n\n{reasons}")
     return "\n\n".join(blocks)
+
+
+def score_text(score: float) -> str:
+    """Three decimals, without rounding a score all the way to 0 or 1."""
+    return "under 0.001" if score < 0.001 else "over 0.999" if score > 0.999 else f"{score:.3f}"

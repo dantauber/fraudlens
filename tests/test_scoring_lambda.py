@@ -136,7 +136,7 @@ def test_high_score_declines(aws):
 
 def test_only_the_score_decides(aws):
     result = aws.handler({"transaction_id": "late"})["result"]  # large, late at night, low score
-    assert result["decision"] == "approve" and result["rules_fired"] == []
+    assert result["decision"] == "approve"
     assert {r["source"] for r in result["reasons"]} == {"model"}
 
 

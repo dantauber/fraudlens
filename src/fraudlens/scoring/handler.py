@@ -105,7 +105,6 @@ def score_transaction(row: dict, cutoffs: Cutoffs) -> dict:
         "score": score,
         "model_decision": model_decision,
         "model_available": prediction is not None,
-        "rules_fired": [],  # always empty: only the model decides
         "reasons": reasons,
         "cutoffs": {"refer": cutoffs.refer, "decline": cutoffs.decline},
     }

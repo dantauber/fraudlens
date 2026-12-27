@@ -48,7 +48,13 @@ aws cloudformation package --template-file infra/chat.yaml --s3-bucket "$BUCKET"
 aws cloudformation deploy --stack-name fraudlens-chat --template-file data/chat/chat-packaged.yaml --capabilities CAPABILITY_IAM
 ```
 
-The last command keeps the Claude model and the other settings from the last deploy.
+The last command keeps the Claude model and the other settings from the last deploy. To check, this prints the model:
+
+```bash
+aws cloudformation describe-stacks --stack-name fraudlens-chat --query "Stacks[0].Parameters[?ParameterKey=='ModelId'].ParameterValue" --output text
+```
+
+If it isn't the one you want, run the deploy command again with the model at the end, like `--parameter-overrides ModelId=anthropic.claude-haiku-4-5-20251001-v1:0`.
 
 ## 3. Create the web app
 

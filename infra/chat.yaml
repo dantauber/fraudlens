@@ -59,6 +59,9 @@ Resources:
         TopicsConfig:
           - Name: Judging by protected traits
             Type: DENY
+            # Questions only. On answers, it blocked one about fairness across age groups.
+            InputEnabled: true
+            OutputEnabled: false
             # 200 characters at most.
             Definition: >-
               Judging whether a specific person or transaction is suspicious, risky, or fraudulent
@@ -75,7 +78,7 @@ Resources:
     Type: AWS::Bedrock::GuardrailVersion
     Properties:
       GuardrailIdentifier: !Ref Guardrail
-      Description: First version
+      Description: Checks for protected traits in questions only
 
   LogGroup:
     Type: AWS::Logs::LogGroup
@@ -233,3 +236,5 @@ Outputs:
     Value: !Ref Function
   GuardrailId:
     Value: !Ref Guardrail
+  GuardrailVersion:
+    Value: !GetAtt GuardrailVersion.Version

@@ -339,6 +339,14 @@ def test_opus_5_6_is_refused_on_the_endpoint_that_lacks_it():
     assert "!Equals [!Ref ModelId, anthropic.claude-opus-5-6]" in rule
 
 
+def test_protected_traits_are_checked_in_questions_only():
+    """Answers about group totals have to name the groups. Card details are blocked both ways."""
+    topic = TEMPLATE.split("TopicPolicyConfig:")[1].split("GuardrailVersion:")[0]
+    assert "InputEnabled: true" in topic and "OutputEnabled: false" in topic
+    private = TEMPLATE.split("SensitiveInformationPolicyConfig:")[1].split("TopicPolicyConfig:")[0]
+    assert "Enabled" not in private and private.count("Action: BLOCK") == 4
+
+
 def test_the_guardrail_fits_the_aws_limits():
     definition = re.search(r"Definition: >-\n(.*?)\n            Examples:", TEMPLATE, re.S)[1]
     assert len(" ".join(definition.split())) <= 200

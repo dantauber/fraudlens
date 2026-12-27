@@ -1,6 +1,6 @@
 """Turn a score into approve, refer, or decline.
 
-Plain Python only, so the scoring Lambda function can use it too. The rules aren't part of this yet.
+Plain Python only, so the scoring Lambda function can use it too.
 """
 
 from dataclasses import dataclass

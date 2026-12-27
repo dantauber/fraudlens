@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 22, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The rest isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
+> Status: design, December 22, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function is written but not deployed. The rest isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
@@ -53,6 +53,8 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 **Every result comes with reasons.** Rules name themselves. For the model, SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
 
+**If the model is down,** the transaction goes to an analyst with a "model unavailable" reason, so nothing is approved without a score. The function also logs an error.
+
 **Where SHAP runs:** inside the SageMaker endpoint. The endpoint's default response has only the prediction, so a short [inference script](../src/fraudlens/model/inference.py) also returns the SHAP values. XGBoost can calculate them itself, so there's no extra service, and both numbers come from the same model in one call.
 
 **Getting the script to start on serverless:** AWS's XGBoost container installs the script with pip when it starts, but a serverless endpoint can't write to the container's Python environment. The first deployment failed on that. Setting `PIP_TARGET` to a folder in `/tmp` and `PYTHONPATH` to the script's folder fixed it. After that, 30 transactions got the same scores, SHAP values, and decisions from the endpoint as from the local model.
@@ -61,7 +63,7 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 Claude explains results and answers questions after a transaction is scored. It doesn't score anything or change a decision.
 
-Each MCP tool runs a preset, read-only Athena query. The tools have filters for things like city, merchant, category, date, and amount, so a small set can cover a lot of questions. Claude picks the tools and can combine them, but it doesn't write SQL.
+Each MCP tool runs a preset, read-only Athena query. The tools have filters for things like city, merchant, category, date, and amount, so a small set can cover a lot of questions. The [lookup tools doc](lookup-tools.md) lists all nine. Claude picks the tools and can combine them, but it doesn't write SQL.
 
 | The analyst asks | What should happen |
 |---|---|
@@ -96,6 +98,7 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 | **Preset queries** | Claude writing its own SQL | A wrong query can look right, or scan far more data than it should. | Claude has to say "I can't look that up" more often. |
 | **A serverless web app on Lambda** | Streamlit on EC2 | There's no server to patch or leave running, and it's closer to how a production version would be built. | More pieces to connect, and I have to build the page myself. |
 | **A serverless SageMaker endpoint** | A real-time endpoint | It costs nothing while idle, which suits a demo. | The first call can be slow. Production would use a real-time endpoint. |
+| **XGBoost 3.0.5** | XGBoost 3.5 | I trained both with three random seeds and saw no real gain on the validation set. | I'll need to retest before upgrading later. |
 | **Sparkov plus simulated IPs and devices** | Generating all the data myself | It's public, so anyone can check it, and I didn't write the fraud patterns the model is tested on. | It's still simulated, and the IP and device answers only show patterns I planted. |
 
 ## 8. What ships when
@@ -108,5 +111,6 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 
 ## 9. Still open
 
-- **The final rules and tool list.** Adding rules will change the final decisions, so the results above are for the model alone.
+- **The final tool list.** It needs to cover the questions in section 5.
 - **Slow chat answers.** A question that takes several Athena queries could outlast one web request, so the page may need to check back for the answer.
+- **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.

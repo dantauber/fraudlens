@@ -30,6 +30,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     check_chat.add_argument("transaction_id", help="one that has a saved score")
     check_chat.add_argument("--function-name", default="fraudlens-chat")
+    check_chat.add_argument(
+        "--guardrails-only", action="store_true", help="skip the questions that don't test them"
+    )
     train = commands.add_parser("train", help="train the fraud model and pick the cutoffs")
     evaluate = commands.add_parser("evaluate", help="score the test set and write the report")
     package = commands.add_parser("package", help="pack the model for SageMaker")
@@ -124,8 +127,10 @@ def _check_chat(args: argparse.Namespace) -> int:
 
     from fraudlens.chat.check import lambda_call, run_check
 
+    call = lambda_call(args.function_name)
     try:
-        return 1 if run_check(lambda_call(args.function_name), args.transaction_id) else 0
+        failed = run_check(call, args.transaction_id, guardrails_only=args.guardrails_only)
+        return 1 if failed else 0
     except (BotoCoreError, ClientError) as error:
         print(f"The AWS call failed: {error}", file=sys.stderr)
         return 1

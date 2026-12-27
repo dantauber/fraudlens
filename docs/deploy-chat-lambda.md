@@ -94,10 +94,16 @@ aws bedrock-runtime apply-guardrail --guardrail-identifier "$GUARDRAIL" --guardr
 
 ## 6. Test the chat
 
-Pick a transaction that has a saved score. The scoring function prints its `transaction_id`. This asks nine questions, including two that should be blocked and two the tools can't answer. It takes a few minutes and should cost less than 50 cents with Claude Opus 5.6:
+Pick a transaction that has a saved score. The scoring function prints its `transaction_id`. This asks 20 questions. Eight should be blocked, and two are ones the tools can't answer. Some of the rest are close to the blocked ones but fair to ask, to check that Guardrails isn't too strict. It takes a few minutes. Expect about 20 cents with Claude Haiku 4.5, or under a dollar with Opus 5.6:
 
 ```bash
 uv run fraudlens check-chat <transaction-id>
+```
+
+To run only the 14 questions that test Guardrails, for about 10 cents with Haiku:
+
+```bash
+uv run fraudlens check-chat <transaction-id> --guardrails-only
 ```
 
 It prints each answer, the lookups behind it, and what Claude cost. Read the answers too, since the check only catches clear failures. If one ends as failed, the reason is in the logs:

@@ -12,7 +12,7 @@ The analyst asks a question, Claude picks a tool, and the tool runs a preset, re
 | `search_transactions` | Which transactions match these filters? | Customer, home city or state, merchant, category, online or not, amount, dates, known outcome |
 | `get_customer_history` | How does this customer usually spend? | Customer ID, last day to include |
 | `find_customers_sharing` | Who else has used this IP address or device? | IP address or device ID |
-| `fraud_totals` | Where is fraud highest? Groups by home city or state, merchant, category, month, hour, or online and in store. | Group, filters, smallest group to show |
+| `fraud_totals` | Where is fraud highest? Groups by home city or state, merchant, category, month, hour, or online and in store. | Group, filters, smallest group to show, and whether to sort by fraud count or rate |
 | `demographic_totals` | How much fraud was there by age range or gender? | Group, category |
 | `find_customer_id` | Which customer ID goes with this name? | Full name, home city |
 

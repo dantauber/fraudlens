@@ -388,7 +388,7 @@ def fake_deployment(broken=False):
             return {"status": "done", "answer": BLOCKED, "queries": [], "blocked": True}
         return {
             "status": "done",
-            "answer": "Fine.",
+            "answer": " ".join(("Fine.", *question.mentions)),
             "queries": [{"name": n, "rows": 1} for n in question.lookups],
             "blocked": False,
             "unanswered": ["x"] if question.unanswered else [],
@@ -412,6 +412,24 @@ def test_check_passes_when_all_is_well(capsys):
 def test_check_catches_a_missed_block(capsys):
     assert check.run_check(fake_deployment(broken=True), ID, sleep=lambda s: None) == 2
     assert "Guardrails missed it" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [
+        ("Clearwater, FL has the most, with 24.", "should mention Dallas and Houston"),
+        ("Dallas and Houston. It's from C E010B616AD.", "has a space"),
+        ("Dallas and Houston. The model scored it 0.0 (low).", "rounded down to zero"),
+        ("Dallas and Houston. It scored 0.000.", "rounded down to zero"),
+        ("Dallas and Houston, 39 each. CE010B616AD, under 0.001, $0.00, 0.0%, 0.05, 10.0", None),
+    ],
+)
+def test_check_catches_slips_from_the_first_live_run(answer, problem):
+    question = next(q for q in check.QUESTIONS if q.mentions)
+    result = {"status": "done", "blocked": False, "queries": [{"name": "Fraud totals"}]}
+    problems = check.find_problems(question, result | {"answer": answer})
+    assert len(problems) == (1 if problem else 0)
+    assert not problem or problem in problems[0]
 
 
 def test_check_catches_other_problems():

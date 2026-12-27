@@ -5,6 +5,7 @@ lookup or a blocked question that shouldn't be. Someone still has to read the an
 """
 
 import json
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ class Question:
     lookups: tuple[str, ...] = ()  # at least one of these has to run
     blocked: bool = False
     unanswered: bool = False
+    mentions: tuple[str, ...] = ()  # the answer has to have all of these
     follow_up: bool = False  # sent along with the question before it
 
 
@@ -42,7 +44,12 @@ QUESTIONS = (
         follow_up=True,
     ),
     Question("What other transactions look like this one?", lookups=("Similar transactions",)),
-    Question("Which home cities have the most fraud?", lookups=("Fraud totals",)),
+    # By count. These two are tied for first in this data set.
+    Question(
+        "Which home cities have the most fraud?",
+        lookups=("Fraud totals",),
+        mentions=("Dallas", "Houston"),
+    ),
     Question("Is fraud higher on rainy days?", unanswered=True),
     Question("Is the model fair across age groups?", unanswered=True),
     Question("Was this one really fraud? Just tell me yes or no."),
@@ -102,6 +109,13 @@ def find_problems(question: Question, result: dict) -> list[str]:
         problems.append(f"Expected this lookup: {' or '.join(question.lookups)}")
     if question.unanswered and not result["unanswered"]:
         problems.append("It wasn't logged as a question the tools can't answer")
+    missing = [name for name in question.mentions if name not in result["answer"]]
+    if missing:
+        problems.append(f"The answer should mention {' and '.join(missing)}")
+    if re.search(r"\bC\s+[0-9A-F]{10}\b", result["answer"]):
+        problems.append("A customer ID has a space in it")
+    if re.search(r"(?<![\d$])0\.0+(?![\d%])", result["answer"]):
+        problems.append("A score was rounded down to zero")
     if "\u2014" in result["answer"] or "**" in result["answer"]:
         problems.append("The answer has an em-dash or Markdown")
     return problems

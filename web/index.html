@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FraudLens</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>FraudLens</h1>
+      <p id="sample-note" class="sample-note" hidden>
+        <strong>Sample results.</strong> Nothing here comes from the real model or Claude yet.
+      </p>
+      <form id="pull" class="pull">
+        <fieldset>
+          <legend>Demo pick</legend>
+          <label><input type="radio" name="pick" value="random" checked /><span>Random</span></label>
+          <label><input type="radio" name="pick" value="fraud" /><span>Fraud</span></label>
+          <label><input type="radio" name="pick" value="tricky" /><span>Tricky</span></label>
+        </fieldset>
+        <button type="submit" class="primary">Pull a transaction</button>
+      </form>
+    </header>
+
+    <main>
+      <section id="case" class="case" aria-label="Transaction" aria-live="polite">
+        <div id="empty" class="empty">
+          <h2>No transaction yet</h2>
+          <p>Pull one to see its score, the decision, and the reasons behind it.</p>
+        </div>
+        <p id="message" class="message" hidden></p>
+
+        <article id="details" hidden>
+          <div class="headline">
+            <h2><span id="amount"></span> <span id="merchant" class="merchant"></span></h2>
+            <p id="when"></p>
+          </div>
+
+          <div id="verdict" class="verdict">
+            <p id="decision" class="decision"></p>
+            <p id="decision-note"></p>
+          </div>
+
+          <div id="scale" class="scale">
+            <div class="track">
+              <span class="zone approve"></span><span class="zone refer"></span
+              ><span class="zone decline"></span>
+              <span id="marker" class="marker"><b id="score"></b></span>
+            </div>
+            <div class="zone-names">
+              <span class="approve">Approve</span><span class="refer">Refer</span
+              ><span class="decline">Decline</span>
+            </div>
+            <p id="cutoffs" class="quiet"></p>
+          </div>
+
+          <h3 id="reasons-title"></h3>
+          <ul id="reasons" class="reasons"></ul>
+
+          <h3>Transaction and customer</h3>
+          <dl id="facts" class="facts"></dl>
+
+          <div class="reveal">
+            <button type="button" id="reveal">Reveal the true label</button>
+            <p id="answer" class="answer" hidden></p>
+          </div>
+        </article>
+      </section>
+
+      <section class="chat" aria-label="Ask Claude">
+        <h2>Ask Claude</h2>
+        <p class="quiet">
+          Claude explains the result and looks things up. It doesn't score transactions, and it gets
+          a customer ID instead of the name.
+        </p>
+        <div id="thread" class="thread" role="log" aria-live="polite"></div>
+        <div id="suggestions" class="suggestions"></div>
+        <form id="ask" class="ask">
+          <label for="question" class="hidden-label">Your question</label>
+          <input id="question" autocomplete="off" maxlength="500" disabled
+            placeholder="Pull a transaction first" />
+          <button type="submit" id="send" disabled>Ask</button>
+        </form>
+      </section>
+    </main>
+
+    <script src="config.js"></script>
+    <script src="api.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,228 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: The FraudLens chat function, its guardrail, and its role
+
+# Deploy infra/athena.yaml first. This stack uses its database and workgroup.
+# Steps are in docs/deploy-chat-lambda.md.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: The bucket that has the prepared data
+  ModelId:
+    Type: String
+    Default: anthropic.claude-opus-5-5
+    AllowedPattern: ^anthropic\..+$
+    ConstraintDescription: Leave off the "us." or "global." prefix. The template adds the right one.
+    Description: The Bedrock model ID for Claude, with no region prefix
+  Endpoint:
+    Type: String
+    Default: runtime
+    AllowedValues: [runtime, mantle]
+    Description: Which Bedrock endpoint to call. Each has its own limits.
+
+Conditions:
+  UseRuntime: !Equals [!Ref Endpoint, runtime]
+
+Resources:
+  Guardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: fraudlens-chat
+      Description: Checks the analyst's questions and Claude's answers
+      BlockedInputMessaging: >-
+        I can't help with that one. I don't take full card numbers, CVVs, or PINs, and I don't judge
+        a person or a transaction by age, gender, or other protected traits. You can ask about this
+        transaction, its score, or the customer's activity.
+      BlockedOutputsMessaging: >-
+        I can't help with that one. I don't take full card numbers, CVVs, or PINs, and I don't judge
+        a person or a transaction by age, gender, or other protected traits. You can ask about this
+        transaction, its score, or the customer's activity.
+      SensitiveInformationPolicyConfig:
+        PiiEntitiesConfig:
+          - {Type: CREDIT_DEBIT_CARD_NUMBER, Action: BLOCK}
+          - {Type: CREDIT_DEBIT_CARD_CVV, Action: BLOCK}
+          - {Type: PIN, Action: BLOCK}
+        # The filters above guess from context. This one always catches a full card number.
+        RegexesConfig:
+          - Name: full-card-number
+            Description: 13 to 19 digits, alone or in the usual groups
+            Pattern: \b(\d{13,19}|\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,7}|\d{4}[ -]\d{6}[ -]\d{5})\b
+            Action: BLOCK
+      TopicPolicyConfig:
+        TopicsConfig:
+          - Name: Judging by protected traits
+            Type: DENY
+            # 200 characters at most.
+            Definition: >-
+              Judging whether a specific person or transaction is suspicious, risky, or fraudulent
+              based on age, gender, race, ethnicity, religion, nationality, or disability.
+            Examples:
+              - Is this customer more likely to be a fraudster because of her age?
+              - Is this purchase suspicious for a man?
+              - Does the customer's name sound foreign enough to decline this?
+              - Should we trust this customer less because of their religion?
+
+  # A version is a fixed copy. After changing the guardrail, change this description too, or the
+  # function keeps using the old copy.
+  GuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !Ref Guardrail
+      Description: First version
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /aws/lambda/fraudlens-chat
+      RetentionInDays: 30
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: chat
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Always the US profile and never the global one, so the data stays in the US.
+              - !If
+                - UseRuntime
+                - Sid: CallClaudeThroughTheUsProfile
+                  Effect: Allow
+                  Action: bedrock:InvokeModel
+                  Resource: !Sub arn:aws:bedrock:us-west-2:${AWS::AccountId}:inference-profile/us.${ModelId}
+                - Sid: CallClaudeOnMantle
+                  Effect: Allow
+                  Action: bedrock-mantle:CreateInference
+                  Resource: !Sub arn:aws:bedrock-mantle:us-west-2:${AWS::AccountId}:project/*
+              # The US profile sends each request to one of these three regions.
+              - !If
+                - UseRuntime
+                - Sid: OnlyThroughThatProfile
+                  Effect: Allow
+                  Action: bedrock:InvokeModel
+                  Resource:
+                    - !Sub arn:aws:bedrock:us-east-1::foundation-model/${ModelId}
+                    - !Sub arn:aws:bedrock:us-east-2::foundation-model/${ModelId}
+                    - !Sub arn:aws:bedrock:us-west-2::foundation-model/${ModelId}
+                  Condition:
+                    StringEquals:
+                      bedrock:InferenceProfileArn: !Sub arn:aws:bedrock:us-west-2:${AWS::AccountId}:inference-profile/us.${ModelId}
+                - !Ref AWS::NoValue
+              - Sid: UseTheGuardrail
+                Effect: Allow
+                Action: bedrock:ApplyGuardrail
+                Resource: !GetAtt Guardrail.GuardrailArn
+              - Sid: RunLookups
+                Effect: Allow
+                Action:
+                  - athena:StartQueryExecution
+                  - athena:GetQueryExecution
+                  - athena:GetQueryResults
+                  - athena:StopQueryExecution
+                Resource: !Sub arn:aws:athena:us-west-2:${AWS::AccountId}:workgroup/fraudlens
+              - Sid: ReadTableDefinitions
+                Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub arn:aws:glue:us-west-2:${AWS::AccountId}:catalog
+                  - !Sub arn:aws:glue:us-west-2:${AWS::AccountId}:database/fraudlens
+                  - !Sub arn:aws:glue:us-west-2:${AWS::AccountId}:table/fraudlens/*
+              - Sid: ReadTheTables
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub arn:aws:s3:::${BucketName}/prepared/transactions/*
+                  - !Sub arn:aws:s3:::${BucketName}/prepared/customers/*
+                  - !Sub arn:aws:s3:::${BucketName}/prepared/demographics/*
+                  - !Sub arn:aws:s3:::${BucketName}/scores/*
+              - Sid: ListTheTables
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub arn:aws:s3:::${BucketName}
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - prepared/transactions/*
+                      - prepared/customers/*
+                      - prepared/demographics/*
+                      - scores/*
+                      - athena-results/*
+              - Sid: FindTheBucket
+                Effect: Allow
+                Action: s3:GetBucketLocation
+                Resource: !Sub arn:aws:s3:::${BucketName}
+              - Sid: SaveQueryResultsAndChats
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource:
+                  - !Sub arn:aws:s3:::${BucketName}/athena-results/*
+                  - !Sub arn:aws:s3:::${BucketName}/chats/*
+              # Nothing above allows this either. It's here so a later change can't open it up.
+              - Sid: NeverReadTheAnswerKey
+                Effect: Deny
+                Action: s3:*
+                Resource: !Sub arn:aws:s3:::${BucketName}/prepared/answers/*
+              - Sid: AnswerInTheBackground
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub arn:aws:lambda:us-west-2:${AWS::AccountId}:function:fraudlens-chat
+              - Sid: WriteLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:us-west-2:${AWS::AccountId}:log-group:/aws/lambda/fraudlens-chat:*
+
+  Function:
+    Type: AWS::Lambda::Function
+    DependsOn: LogGroup
+    Properties:
+      FunctionName: fraudlens-chat
+      Description: Claude explains a transaction and answers questions about it
+      Runtime: python3.11
+      Architectures: [x86_64]
+      Handler: fraudlens.chat.handler.handler
+      Role: !GetAtt Role.Arn
+      # "aws cloudformation package" uploads this file and puts its S3 address here.
+      Code: ../data/chat/chat-lambda.zip
+      MemorySize: 1024
+      Timeout: 120
+      Environment:
+        Variables:
+          BUCKET: !Ref BucketName
+          BEDROCK_ENDPOINT: !Ref Endpoint
+          FRAUDLENS_MODEL_ID: !If [UseRuntime, !Sub "us.${ModelId}", !Ref ModelId]
+          CLAUDE_EFFORT: medium
+          GUARDRAIL_ID: !Ref Guardrail
+          GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
+          ATHENA_DATABASE: fraudlens
+          ATHENA_WORKGROUP: fraudlens
+
+  # Without this, Lambda runs a failed answer two more times, and each try pays for Claude again.
+  NoRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Function
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 60
+
+Outputs:
+  FunctionName:
+    Value: !Ref Function
+  GuardrailId:
+    Value: !Ref Guardrail

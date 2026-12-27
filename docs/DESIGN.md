@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 22, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function is written but not deployed. The rest isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
+> Status: design, December 26, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function and the Athena lookup tools are also live. The chat function is written but not deployed, and the web app isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
@@ -75,9 +75,17 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 
 - Claude is told to state only facts that came from a lookup, and to say so when it doesn't have one.
 - Each answer lists the queries that ran, so the analyst can check it.
-- Questions it couldn't answer are logged, which shows what tool to add next.
+- Questions it couldn't answer are logged, which shows what tool to add next. Claude flags these itself with a small extra tool, `note_unanswered`.
 
 **Bedrock Guardrails** blocks full card numbers, CVVs, and PINs, plus questions that ask Claude to judge a person or transaction by age, gender, or other protected traits. I'm treating it as a second layer. The first is controlling what the tools can return.
+
+The chat function checks the question before it's saved or sent to Claude, and checks the answer before anyone sees it. A blocked question is never stored, because it could hold a card number. If Guardrails can't be reached, nothing goes through.
+
+**Slow answers.** A question that takes several lookups can outlast one web request, so asking and answering are separate. The function saves the question, answers it in a second run in the background, and the page checks back until it's ready. If Claude isn't done after 85 seconds, the page says the answer failed instead of waiting forever.
+
+**Follow-up questions.** The page sends the IDs of earlier questions, and the function reads their text from S3. That way the browser can't put words in Claude's mouth.
+
+**The model is a setting.** It's Claude Opus 5.5 through Bedrock's US profile, so requests stay in US regions. The model and the Bedrock endpoint can both be changed when deploying, with no code change. The [deploy steps](deploy-chat-lambda.md) cover it.
 
 ## 6. Security and privacy
 
@@ -113,5 +121,5 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 ## 9. Still open
 
 - **The final tool list.** It needs to cover the questions in section 5.
-- **Slow chat answers.** A question that takes several Athena queries could outlast one web request, so the page may need to check back for the answer.
+- **How good the answers are.** The chat has only been tested with stand-ins for Claude so far. A set of nine questions is ready to run once it's deployed.
 - **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.

@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from botocore.exceptions import BotoCoreError, ClientError
+
 log = logging.getLogger(__name__)
 
 Value = str | int | float
@@ -108,9 +110,14 @@ class AthenaRunner:
         }
         if query.params:
             request["ExecutionParameters"] = [literal(value) for value in query.params]
-        query_id = self.client.start_query_execution(**request)["QueryExecutionId"]
-        self._wait(query.name, query_id)
-        return self._rows(query_id)
+        try:
+            query_id = self.client.start_query_execution(**request)["QueryExecutionId"]
+            self._wait(query.name, query_id)
+            return self._rows(query_id)
+        except (BotoCoreError, ClientError) as error:
+            # AWS errors can name the account or the role, so the details only go in the log.
+            log.error("%s failed: %s", query.name, error)
+            raise LookupFailed("The lookup failed, so there's no result to report.") from None
 
     def _wait(self, name: str, query_id: str) -> None:
         deadline = self.clock() + self.timeout

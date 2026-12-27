@@ -7,7 +7,7 @@ The analyst asks a question, Claude picks a tool, and the tool runs a preset, re
 | Tool | What it answers | Inputs |
 |---|---|---|
 | `get_transaction` | What is this transaction? | Transaction ID |
-| `get_score` | Why was it flagged? Returns the newest saved decision, score, rules, and reasons. | Transaction ID |
+| `get_score` | Why was it flagged? Returns the newest saved decision, score, and reasons. | Transaction ID |
 | `find_similar_transactions` | What earlier transactions look like this one, and how many were fraud? Same category and channel, close amount. | Transaction ID, how close the amount has to be |
 | `search_transactions` | Which transactions match these filters? | Customer, home city or state, merchant, category, online or not, amount, dates, known outcome |
 | `get_customer_history` | How does this customer usually spend? | Customer ID, last day to include |

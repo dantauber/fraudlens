@@ -119,7 +119,6 @@ def latest_score(transaction_id: str) -> Query:
     s.score,
     s.model_decision,
     s.model_available,
-    s.rules_fired,
     s.reasons,
     s.cutoffs,
     count(*) OVER () AS times_scored

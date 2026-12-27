@@ -74,16 +74,15 @@ class LookupTools:
         return _result(query, transaction=rows[0])
 
     def get_score(self, transaction_id: TransactionId) -> Result:
-        """Get the saved scoring result for a transaction: the decision, the model's score, the
-        rules that fired, and the reasons. Use this to explain why it was approved, referred, or
-        declined. For model reasons, a positive push raised the score and a negative one lowered
-        it."""
+        """Get the saved scoring result for a transaction: the decision, the model's score, and
+        the reasons. Use this to explain why it was approved, referred, or declined. A positive push
+        raised the score and a negative one lowered it."""
         query = queries.latest_score(transaction_id)
         rows = self._run(query)
         if not rows:
             return _result(query, note="This transaction doesn't have a saved score.")
         row = rows[0]
-        for name in ("rules_fired", "reasons", "cutoffs"):
+        for name in ("reasons", "cutoffs"):
             row[name] = _from_json(row[name])
         return _result(query, score=row)
 

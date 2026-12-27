@@ -32,7 +32,6 @@ SCORE_COLUMNS = {
     "score": "double",
     "model_decision": "string",
     "model_available": "boolean",
-    "rules_fired": "string",
     "reasons": "string",
     "cutoffs": "string",
 }

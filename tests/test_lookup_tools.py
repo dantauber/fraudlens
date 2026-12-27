@@ -24,7 +24,6 @@ SCORE = {
     "score": 0.4,
     "model_decision": "refer",
     "model_available": True,
-    "rules_fired": ["rapid_use"],
     "reasons": [{"source": "model", "code": "amount", "text": "Large amount.", "push": 1.5}],
     "cutoffs": {"refer": 0.113, "decline": 0.96},
 }
@@ -52,7 +51,6 @@ def runner(prepared, tmp_path_factory):
         "score": None,
         "model_decision": None,
         "model_available": False,
-        "rules_fired": [],
     }
     for number, score in enumerate((newer, SCORE, down)):
         folder = scores / f"scored_date={score['scored_at'][:10]}"
@@ -105,7 +103,6 @@ def test_an_unknown_transaction_says_so(call):
 def test_the_newest_score_is_used(call):
     score = call("get_score", transaction_id="0" * 32)["score"]
     assert (score["decision"], score["times_scored"]) == ("decline", 2)
-    assert score["rules_fired"] == ["rapid_use"]
     assert score["reasons"][0]["text"] == "Large amount."
     assert score["cutoffs"]["decline"] == 0.96
 
@@ -113,7 +110,6 @@ def test_the_newest_score_is_used(call):
 def test_a_score_without_the_model(call):
     score = call("get_score", transaction_id="1" * 32)["score"]
     assert score["score"] is None and score["model_available"] is False
-    assert score["rules_fired"] == []
     assert "doesn't have a saved score" in call("get_score", transaction_id="2" * 32)["note"]
 
 

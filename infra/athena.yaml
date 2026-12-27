@@ -135,7 +135,7 @@ Resources:
           OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
           SerdeInfo:
             SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
-          # rules_fired, reasons, and cutoffs are lists and objects, kept here as JSON text.
+          # reasons and cutoffs are a list and an object, kept here as JSON text.
           Columns:
             - {Name: scoring_id, Type: string}
             - {Name: scored_at, Type: string}
@@ -145,7 +145,6 @@ Resources:
             - {Name: score, Type: double}
             - {Name: model_decision, Type: string}
             - {Name: model_available, Type: boolean}
-            - {Name: rules_fired, Type: string}
             - {Name: reasons, Type: string}
             - {Name: cutoffs, Type: string}
 

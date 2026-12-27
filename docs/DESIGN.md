@@ -63,7 +63,7 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 Claude explains results and answers questions after a transaction is scored. It doesn't score anything or change a decision.
 
-Each MCP tool runs a preset, read-only Athena query. The tools have filters for things like city, merchant, category, date, and amount, so a small set can cover a lot of questions. Claude picks the tools and can combine them, but it doesn't write SQL.
+Each MCP tool runs a preset, read-only Athena query. The tools have filters for things like city, merchant, category, date, and amount, so a small set can cover a lot of questions. The [lookup tools doc](lookup-tools.md) lists all nine. Claude picks the tools and can combine them, but it doesn't write SQL.
 
 | The analyst asks | What should happen |
 |---|---|
@@ -111,5 +111,6 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 
 ## 9. Still open
 
-- **The final rules and tool list.** Adding rules will change the final decisions, so the results above are for the model alone.
+- **The final tool list.** It needs to cover the questions in section 5.
 - **Slow chat answers.** A question that takes several Athena queries could outlast one web request, so the page may need to check back for the answer.
+- **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.

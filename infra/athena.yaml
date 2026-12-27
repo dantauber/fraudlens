@@ -1,0 +1,165 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Athena tables and workgroup for the FraudLens lookup tools
+
+# Tables only describe the files in S3, so deleting this stack doesn't delete any data.
+# There's no table for prepared/answers/, which is the answer key, and there shouldn't be one.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: The bucket that has the prepared data
+
+Resources:
+  Database:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: fraudlens
+        Description: Prepared transactions and saved scores
+
+  Transactions:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref Database
+      TableInput:
+        Name: transactions
+        Description: Card transactions. is_fraud is blank for December 2020.
+        TableType: EXTERNAL_TABLE
+        PartitionKeys:
+          - {Name: month, Type: string}
+        # Athena works out the folders from these settings, so there are no partitions to load.
+        Parameters:
+          classification: parquet
+          projection.enabled: "true"
+          projection.month.type: date
+          projection.month.format: yyyy-MM
+          projection.month.range: '2019-01,2020-12'
+          projection.month.interval: "1"
+          projection.month.interval.unit: MONTHS
+          storage.location.template: !Sub s3://${BucketName}/prepared/transactions/month=${!month}/
+        StorageDescriptor:
+          Location: !Sub s3://${BucketName}/prepared/transactions/
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - {Name: transaction_id, Type: string}
+            - {Name: transacted_at, Type: timestamp}
+            - {Name: customer_id, Type: string}
+            - {Name: card_token, Type: string}
+            - {Name: card_bin, Type: string}
+            - {Name: card_last4, Type: string}
+            - {Name: merchant, Type: string}
+            - {Name: category, Type: string}
+            - {Name: amount, Type: double}
+            - {Name: is_online, Type: boolean}
+            - {Name: distance_from_home_km, Type: float}
+            - {Name: home_city, Type: string}
+            - {Name: home_state, Type: string}
+            - {Name: ip_address, Type: string}
+            - {Name: device_id, Type: string}
+            - {Name: is_fraud, Type: int}
+
+  Customers:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref Database
+      TableInput:
+        Name: customers
+        Description: Names and home cities. Only the name lookup uses the name.
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+        StorageDescriptor:
+          Location: !Sub s3://${BucketName}/prepared/customers/
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - {Name: customer_id, Type: string}
+            - {Name: name, Type: string}
+            - {Name: home_city, Type: string}
+            - {Name: home_state, Type: string}
+
+  Demographics:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref Database
+      TableInput:
+        Name: demographics
+        Description: Age range and gender. For group totals only.
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+        StorageDescriptor:
+          Location: !Sub s3://${BucketName}/prepared/demographics/
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - {Name: customer_id, Type: string}
+            - {Name: age_range, Type: string}
+            - {Name: gender, Type: string}
+
+  Scores:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref Database
+      TableInput:
+        Name: scores
+        Description: Results saved by the scoring Lambda function, one JSON object per file.
+        TableType: EXTERNAL_TABLE
+        PartitionKeys:
+          - {Name: scored_date, Type: string}
+        # Athena works out the folders from these settings, so there are no partitions to load.
+        Parameters:
+          classification: json
+          projection.enabled: "true"
+          projection.scored_date.type: date
+          projection.scored_date.format: yyyy-MM-dd
+          projection.scored_date.range: '2026-12-01,NOW'
+          projection.scored_date.interval: "1"
+          projection.scored_date.interval.unit: DAYS
+          storage.location.template: !Sub s3://${BucketName}/scores/scored_date=${!scored_date}/
+        StorageDescriptor:
+          Location: !Sub s3://${BucketName}/scores/
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+          # reasons and cutoffs are a list and an object, kept here as JSON text.
+          Columns:
+            - {Name: scoring_id, Type: string}
+            - {Name: scored_at, Type: string}
+            - {Name: transaction_id, Type: string}
+            - {Name: customer_id, Type: string}
+            - {Name: decision, Type: string}
+            - {Name: score, Type: double}
+            - {Name: model_decision, Type: string}
+            - {Name: model_available, Type: boolean}
+            - {Name: reasons, Type: string}
+            - {Name: cutoffs, Type: string}
+
+  WorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: fraudlens
+      Description: Read-only lookups for the FraudLens assistant
+      RecursiveDeleteOption: true  # deletes the query history along with the workgroup
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        BytesScannedCutoffPerQuery: 500000000  # 500 MB, about twice all the prepared data
+        EngineVersion:
+          SelectedEngineVersion: Athena engine version 3
+        ResultConfiguration:
+          OutputLocation: !Sub s3://${BucketName}/athena-results/
+          EncryptionConfiguration:
+            EncryptionOption: SSE_S3

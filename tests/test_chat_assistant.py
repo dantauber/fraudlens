@@ -13,7 +13,7 @@ from fraudlens.lookup.runner import LookupFailed
 
 ID = "0" * 32
 CUSTOMER = "C0123456789"
-MODEL = "us.anthropic.claude-opus-5-5"
+MODEL = "us.anthropic.claude-opus-5-6"
 SCORE = {
     "transaction_id": ID,
     "customer_id": CUSTOMER,

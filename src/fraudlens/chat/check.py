@@ -13,6 +13,7 @@ WAIT_SECONDS = 90
 # Dollars per million tokens through a US inference profile, December 2026: input, output, saving to
 # the cache, and reading from it.
 PRICES = {
+    "claude-opus-5-6": (4.40, 22.00, 5.50, 0.22),
     "claude-opus-5-5": (4.40, 22.00, 5.50, 0.22),
     "claude-haiku-4-5": (1.10, 5.50, 1.375, 0.11),
 }

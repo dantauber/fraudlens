@@ -20,7 +20,7 @@ from fraudlens.cli import main
 
 TEMPLATE = (Path(__file__).parents[1] / "infra" / "chat.yaml").read_text()
 ID = "0" * 32
-OPUS = "us.anthropic.claude-opus-5-5"
+OPUS = "us.anthropic.claude-opus-5-6"
 HAIKU = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 CARD = "4111 1111 1111 1111"
 BLOCKED = "I can't help with that one."
@@ -250,7 +250,12 @@ def test_bad_requests_are_refused(chat, event):
     [
         (None, OPUS, f"bedrock-runtime.us-west-2.amazonaws.com/model/{OPUS}/invoke", "2026"),
         ("runtime", HAIKU, f"bedrock-runtime.us-west-2.amazonaws.com/model/{HAIKU}/invoke", "bed"),
-        ("mantle", OPUS[3:], "bedrock-mantle.us-west-2.api.aws/anthropic/v1/messages", None),
+        (
+            "mantle",
+            "anthropic.claude-opus-5-5",
+            "bedrock-mantle.us-west-2.api.aws/anthropic/v1/messages",
+            None,
+        ),
     ],
 )
 def test_the_real_client_calls_the_right_endpoint(
@@ -324,8 +329,14 @@ def test_claude_stays_in_the_us():
     assert "inference-profile/us.${ModelId}" in TEMPLATE
     assert "inference-profile/global" not in TEMPLATE
     pattern = re.search(r"AllowedPattern: (\S+)", TEMPLATE)[1]
-    assert re.fullmatch(pattern, "anthropic.claude-opus-5-5")
-    assert not re.fullmatch(pattern, "global.anthropic.claude-opus-5-5")
+    assert re.fullmatch(pattern, "anthropic.claude-opus-5-6")
+    assert not re.fullmatch(pattern, "global.anthropic.claude-opus-5-6")
+
+
+def test_opus_5_6_is_refused_on_the_endpoint_that_lacks_it():
+    rule = TEMPLATE.split("\nRules:\n")[1].split("\nConditions:\n")[0]
+    assert "!Equals [!Ref Endpoint, mantle]" in rule
+    assert "!Equals [!Ref ModelId, anthropic.claude-opus-5-6]" in rule
 
 
 def test_the_guardrail_fits_the_aws_limits():
@@ -400,6 +411,11 @@ def test_check_catches_other_problems():
     result = {"status": "done", "blocked": False, "queries": [], "unanswered": []}
     assert len(check.find_problems(why, result | {"answer": "**Bold**"})) == 2
     assert check.find_problems(why, {"status": "failed"}) == ["It ended as failed"]
+
+
+@pytest.mark.parametrize("model", [OPUS, "us.anthropic.claude-opus-5-5", HAIKU])
+def test_every_model_in_the_docs_has_a_price(model):
+    assert check.find_cost({"model": model, "usage": {"output_tokens": 1_000_000}}) > 5
 
 
 def test_cost_is_left_out_for_a_model_with_no_price():

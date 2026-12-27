@@ -85,7 +85,9 @@ The chat function checks the question before it's saved or sent to Claude, and c
 
 **Follow-up questions.** The page sends the IDs of earlier questions, and the function reads their text from S3. That way the browser can't put words in Claude's mouth.
 
-**The model is a setting.** It's Claude Opus 5.5 through Bedrock's US profile, so requests stay in US regions. The model and the Bedrock endpoint can both be changed when deploying, with no code change. The [deploy steps](deploy-chat-lambda.md) cover it.
+**The model is a setting.** It's Claude Opus 5.6 through Bedrock's US profile, so requests stay in US regions. The model and the Bedrock endpoint can both be changed when deploying, with no code change. The [deploy steps](deploy-chat-lambda.md) cover it, along with two backup models.
+
+**Opus 5.6 comes with data retention.** AWS can keep its prompts and answers for up to 30 days to check for abuse, and a person at AWS may review flagged ones. That's fine here because the data is simulated. A real bank's prompts would hold customer IDs and transaction details, so its privacy and compliance teams would have to approve that first. If they didn't, the bank could use Opus 5.5, which doesn't require it, or ask AWS about zero data retention.
 
 ## 6. Security and privacy
 

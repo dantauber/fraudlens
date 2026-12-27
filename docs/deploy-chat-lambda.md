@@ -2,7 +2,7 @@
 
 These steps put the chat function, its guardrail, and its role on AWS from a Mac. The [Athena setup](lookup-tools.md#set-it-up-in-aws) has to be in place first, and there should be at least one saved score from the [scoring function](deploy-scoring-lambda.md). Run the commands in order, in one terminal window, from the project folder.
 
-Nothing here costs money while it sits idle. Steps 4 and 6 call Claude, and step 5 calls Guardrails, so those three do cost a little.
+Nothing here costs money while it sits idle. The first call in step 4 and the test in step 6 use Claude, and step 5 uses Guardrails, so those do cost a little.
 
 ## 1. Settings
 
@@ -42,16 +42,30 @@ The role can run the lookups, call one Claude model and this one guardrail, save
 
 ## 4. Turn on Claude
 
+Claude Opus 5.6 only works if the account allows data retention for review. AWS can then keep the prompts and answers for up to 30 days to check for abuse, and a person at AWS may review anything that gets flagged. AWS doesn't share them with Anthropic. The setting covers the whole account in us-west-2, but it only affects models that require it.
+
+See the current mode, and note it down so you can put it back later. A new account says `inherit`:
+
+```bash
+aws bedrock get-account-data-retention
+```
+
+Turn it on:
+
+```bash
+aws bedrock put-account-data-retention --mode aws_review
+```
+
 AWS subscribes an account to a Claude model the first time someone with admin access calls it. The function's role isn't allowed to do that, so make one small call yourself. It costs less than a cent.
 
 ```bash
-aws bedrock-runtime invoke-model --model-id us.anthropic.claude-opus-5-5 --cli-binary-format raw-in-base64-out --body '{"anthropic_version": "bedrock-2023-05-31", "max_tokens": 200, "messages": [{"role": "user", "content": "Say hello."}]}' /tmp/fraudlens-claude.json
+aws bedrock-runtime invoke-model --model-id us.anthropic.claude-opus-5-6 --cli-binary-format raw-in-base64-out --body '{"anthropic_version": "bedrock-2023-05-31", "max_tokens": 200, "messages": [{"role": "user", "content": "Say hello."}]}' /tmp/fraudlens-claude.json
 ```
 
-If it fails with a message about access, wait 15 minutes and try again. If it says there are too many requests or tokens, check the account's limit. New accounts can start at 0 for the newer Claude models, and only AWS Support can fix that:
+If it fails with a message about access, wait 15 minutes and try again. A `ValidationException` about data retention means the setting above isn't on. If it says there are too many requests or tokens, check the account's limit. New accounts can start at 0 for the newer Claude models, and only AWS Support can fix that:
 
 ```bash
-aws service-quotas get-service-quota --service-code bedrock --quota-code L-A4430697 --query Quota.Value
+aws service-quotas get-service-quota --service-code bedrock --quota-code L-F3DA8C84 --query Quota.Value
 ```
 
 ## 5. Test the guardrail
@@ -76,7 +90,7 @@ aws bedrock-runtime apply-guardrail --guardrail-identifier "$GUARDRAIL" --guardr
 
 ## 6. Test the chat
 
-Pick a transaction that has a saved score. The scoring function prints its `transaction_id`. This asks nine questions, including two that should be blocked and two the tools can't answer. It takes a few minutes and should cost less than 50 cents with Claude Opus 5.5:
+Pick a transaction that has a saved score. The scoring function prints its `transaction_id`. This asks nine questions, including two that should be blocked and two the tools can't answer. It takes a few minutes and should cost less than 50 cents with Claude Opus 5.6:
 
 ```bash
 uv run fraudlens check-chat <transaction-id>
@@ -96,14 +110,17 @@ Both are settings on the deploy command in step 3. The model ID goes in without 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `ModelId` | `anthropic.claude-opus-5-5` | The Claude model |
-| `Endpoint` | `runtime` | `runtime` is the standard Bedrock endpoint. `mantle` is the newer one, which has its own limits and stays in us-west-2. |
+| `ModelId` | `anthropic.claude-opus-5-6` | The Claude model |
+| `Endpoint` | `runtime` | `runtime` is the standard Bedrock endpoint. `mantle` is the newer one, which has its own limits and stays in us-west-2. It doesn't have Opus 5.6. |
 
-For example, add this to the end of the deploy command to use Claude Haiku 4.5. AWS asks for a short use-case form in the Bedrock console before the first call to that model.
+There are two backups if Opus 5.6 isn't available. Add one of these to the end of the deploy command:
 
-```text
-ModelId=anthropic.claude-haiku-4-5-20251001-v1:0
-```
+| Backup | Add this | What's different |
+|---|---|---|
+| Claude Opus 5.5 | `ModelId=anthropic.claude-opus-5-5` | Same price and same request options. It doesn't need the data retention setting. Its limit is separate, with quota code `L-A4430697`. |
+| Claude Haiku 4.5 | `ModelId=anthropic.claude-haiku-4-5-20251001-v1:0` | Cheaper but less capable. It has no effort setting and needs an older API version, and the code handles both. AWS asks for a short use-case form in the Bedrock console first. Use it on the `runtime` endpoint. |
+
+The function never switches models by itself.
 
 CloudFormation remembers these settings, so to go back you have to set them again. A new model also needs its own first call, as in step 4.
 
@@ -117,6 +134,12 @@ This removes the function, the guardrail, the role, and the logs. The Athena tab
 
 ```bash
 aws cloudformation delete-stack --stack-name fraudlens-chat
+```
+
+To turn data retention back off, use the mode you noted in step 4. For a new account that's `inherit`. Opus 5.6 stops working after this, and it doesn't delete anything AWS already kept.
+
+```bash
+aws bedrock put-account-data-retention --mode inherit
 ```
 
 To delete the saved chats and the uploaded zip files too:

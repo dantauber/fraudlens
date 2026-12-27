@@ -10,7 +10,7 @@ Parameters:
     Description: The bucket that has the prepared data
   ModelId:
     Type: String
-    Default: anthropic.claude-opus-5-5
+    Default: anthropic.claude-opus-5-6
     AllowedPattern: ^anthropic\..+$
     ConstraintDescription: Leave off the "us." or "global." prefix. The template adds the right one.
     Description: The Bedrock model ID for Claude, with no region prefix
@@ -19,6 +19,13 @@ Parameters:
     Default: runtime
     AllowedValues: [runtime, mantle]
     Description: Which Bedrock endpoint to call. Each has its own limits.
+
+Rules:
+  ModelIsOnThatEndpoint:
+    RuleCondition: !Equals [!Ref Endpoint, mantle]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ModelId, anthropic.claude-opus-5-6]]
+        AssertDescription: Claude Opus 5.6 is only on the runtime endpoint.
 
 Conditions:
   UseRuntime: !Equals [!Ref Endpoint, runtime]

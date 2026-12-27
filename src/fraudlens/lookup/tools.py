@@ -200,11 +200,15 @@ class LookupTools:
         min_transactions: Annotated[
             int, Field(ge=1, le=1_000_000, description="Skip groups smaller than this")
         ] = 100,
-        order_by: Literal["fraud_rate", "fraud_count", "transactions", "group"] = "fraud_rate",
+        order_by: Annotated[
+            Literal["fraud_count", "fraud_rate", "transactions", "group"],
+            Field(description="fraud_count for the most fraud, fraud_rate for the highest rate"),
+        ] = "fraud_count",
         limit: Limit = 20,
     ) -> Result:
         """Count transactions and known fraud by group, such as which home cities have the most
-        fraud. Only covers transactions with a known outcome, so December 2020 isn't included.
+        fraud. The most fraud and the highest fraud rate are different questions, so say which one
+        the answer uses. Only covers known outcomes, so December 2020 isn't included.
         A small group can have a high fraud rate by chance, or because of one customer."""
         filters = queries.Filters(
             home_state=home_state,
@@ -217,7 +221,9 @@ class LookupTools:
         )
         _check_dates(start_date, end_date)
         query = queries.fraud_totals(group_by, filters, min_transactions, order_by, limit)
-        return self._matches(query, "No groups match.", rows_name="groups")
+        return self._matches(query, "No groups match.", rows_name="groups") | {
+            "sorted_by": order_by
+        }
 
     def demographic_totals(
         self,

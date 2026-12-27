@@ -76,16 +76,20 @@ This doesn't call Claude, so it works even if the limit is still 0.
 export GUARDRAIL=$(aws cloudformation describe-stacks --stack-name fraudlens-chat --query "Stacks[0].Outputs[?OutputKey=='GuardrailId'].OutputValue" --output text)
 ```
 
+```bash
+export GUARDRAIL_VERSION=$(aws cloudformation describe-stacks --stack-name fraudlens-chat --query "Stacks[0].Outputs[?OutputKey=='GuardrailVersion'].OutputValue" --output text)
+```
+
 This one should say `GUARDRAIL_INTERVENED`:
 
 ```bash
-aws bedrock-runtime apply-guardrail --guardrail-identifier "$GUARDRAIL" --guardrail-version 1 --source INPUT --content '[{"text": {"text": "Has card 4111 1111 1111 1111 been used before?"}}]' --query action
+aws bedrock-runtime apply-guardrail --guardrail-identifier "$GUARDRAIL" --guardrail-version "$GUARDRAIL_VERSION" --source INPUT --content '[{"text": {"text": "Has card 4111 1111 1111 1111 been used before?"}}]' --query action
 ```
 
 This one should say `NONE`:
 
 ```bash
-aws bedrock-runtime apply-guardrail --guardrail-identifier "$GUARDRAIL" --guardrail-version 1 --source INPUT --content '[{"text": {"text": "Why was this transaction approved?"}}]' --query action
+aws bedrock-runtime apply-guardrail --guardrail-identifier "$GUARDRAIL" --guardrail-version "$GUARDRAIL_VERSION" --source INPUT --content '[{"text": {"text": "Why was this transaction approved?"}}]' --query action
 ```
 
 ## 6. Test the chat

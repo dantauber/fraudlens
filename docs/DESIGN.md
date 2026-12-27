@@ -81,6 +81,8 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 
 The chat function checks the question before it's saved or sent to Claude, and checks the answer before anyone sees it. A blocked question is never stored, because it could hold a card number. If Guardrails can't be reached, nothing goes through.
 
+Card numbers, CVVs, and PINs are blocked in both questions and answers. The protected traits topic only checks questions, because in the first live test it blocked Claude's answer to whether the model is fair across age groups. That means the guardrail won't catch Claude bringing up a trait on its own. Its instructions forbid that, and its tools never show one person's age or gender.
+
 **Slow answers.** A question that takes several lookups can outlast one web request, so asking and answering are separate. The function saves the question, answers it in a second run in the background, and the page checks back until it's ready. If Claude isn't done after 85 seconds, the page says the answer failed instead of waiting forever.
 
 **Follow-up questions.** The page sends the IDs of earlier questions, and the function reads their text from S3. That way the browser can't put words in Claude's mouth.

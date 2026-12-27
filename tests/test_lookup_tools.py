@@ -218,9 +218,16 @@ def test_fraud_totals_use_known_outcomes_only(call, transactions):
 
 @pytest.mark.parametrize("group_by", queries.GROUPS)
 def test_every_grouping_runs(call, group_by):
-    groups = call("fraud_totals", group_by=group_by, min_transactions=1)["groups"]
-    rates = [g["fraud_rate_percent"] for g in groups]
-    assert rates and rates == sorted(rates, reverse=True)
+    found = call("fraud_totals", group_by=group_by, min_transactions=1)
+    counts = [g["known_fraud"] for g in found["groups"]]
+    assert counts and counts == sorted(counts, reverse=True)
+    assert found["sorted_by"] == "fraud_count"
+
+
+def test_fraud_totals_can_sort_by_rate(call):
+    found = call("fraud_totals", group_by="category", order_by="fraud_rate", min_transactions=1)
+    rates = [g["fraud_rate_percent"] for g in found["groups"]]
+    assert rates == sorted(rates, reverse=True) and found["sorted_by"] == "fraud_rate"
 
 
 def test_small_demographic_groups_are_left_out(call, prepared, monkeypatch):

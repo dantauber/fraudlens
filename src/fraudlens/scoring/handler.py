@@ -6,6 +6,8 @@ saves the result to S3, and returns it with the reasons.
 Request:   {"pick": "random"}, or {"transaction_id": "..."} for a certain one from the queue
 Response:  {"transaction": {...}, "result": {...}}, or {"error": "..."}
 
+The web page sends the same request through API Gateway, as POST /api/score.
+
 If the model can't be reached, the transaction goes to an analyst, so nothing is approved without a
 score. The result says so, and the error is logged.
 
@@ -32,6 +34,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from fraudlens.model.decision import Cutoffs, decide
 from fraudlens.model.reasons import GROUPS, top_reasons
+from fraudlens.web_request import is_web_request, read_body
 
 MODEL_DOWN = {
     "source": "model",
@@ -62,6 +65,8 @@ SHOWN = (
 
 
 def handler(event: dict, context: object = None) -> dict:
+    if is_web_request(event):
+        event = read_body(event)
     queue = load_queue()
     transaction_id = event.get("transaction_id")
     if transaction_id is None:

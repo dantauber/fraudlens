@@ -1,0 +1,361 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: The FraudLens web app, with its hosting, sign-in, API, and the function for the reveal
+
+# The scoring and chat functions have to exist first. This stack only gives API Gateway permission
+# to call them. Steps are in docs/deploy-web-app.md.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: The bucket that has the prepared data
+  ScoringFunction:
+    Type: String
+    Default: fraudlens-scoring
+  ChatFunction:
+    Type: String
+    Default: fraudlens-chat
+
+Resources:
+  # The page. The bucket is private, and only CloudFront can read it.
+
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OnlyThisDistribution
+            Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub ${SiteBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+
+  SiteAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${AWS::StackName}-site
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # The page can only run its own files, and can only talk to its own API and the sign-in service.
+  SiteHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub ${AWS::StackName}-site
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub
+              - >-
+                default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;
+                connect-src 'self' https://fraudlens-${Id}.auth.us-west-2.amazoncognito.com;
+                base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+              - Id: !Select [4, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
+          ContentTypeOptions: {Override: true}
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: no-referrer, Override: true}
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: FraudLens web app
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !Ref SiteAccess
+            S3OriginConfig: {OriginAccessIdentity: ""}
+          - Id: api
+            DomainName: !Sub ${Api}.execute-api.us-west-2.amazonaws.com
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              # Longer than API Gateway's own 30 seconds, so the page sees API Gateway's error.
+              OriginReadTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # AWS's CachingOptimized
+          ResponseHeadersPolicyId: !Ref SiteHeaders
+        # The API is on the same address as the page, so there's no cross-site access to set up.
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # AWS's CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # AllViewerExceptHostHeader
+
+  # Sign-in. Nobody can sign themselves up, so each analyst has to be added by hand.
+
+  Users:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: fraudlens-analysts
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - {Name: verified_email, Priority: 1}
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+
+  # The address has to be unique across AWS, so it ends with part of this stack's own ID.
+  SignInPage:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref Users
+      Domain: !Sub
+        - fraudlens-${Id}
+        - Id: !Select [4, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
+      ManagedLoginVersion: 2
+
+  SignInStyle:
+    Type: AWS::Cognito::ManagedLoginBranding
+    DependsOn: SignInPage
+    Properties:
+      UserPoolId: !Ref Users
+      ClientId: !Ref Client
+      UseCognitoProvidedValues: true
+
+  # No client secret, because a web page can't keep one. The page uses PKCE instead.
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: fraudlens-web
+      UserPoolId: !Ref Users
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub "https://${Distribution.DomainName}/"]
+      LogoutURLs: [!Sub "https://${Distribution.DomainName}/"]
+      PreventUserExistenceErrors: ENABLED
+      # Long enough to get through a demo without signing in again.
+      AccessTokenValidity: 4
+      TokenValidityUnits: {AccessToken: hours}
+
+  # The API. Every route needs a valid sign-in.
+
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: fraudlens
+      ProtocolType: HTTP
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: $default
+      AutoDeploy: true
+      # Plenty for a few analysts, and it limits what a runaway page could spend.
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+
+  SignedIn:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref Api
+      Name: cognito
+      AuthorizerType: JWT
+      IdentitySource: [$request.header.Authorization]
+      JwtConfiguration:
+        Issuer: !Sub https://cognito-idp.us-west-2.amazonaws.com/${Users}
+        Audience: [!Ref Client]
+
+  ScoringIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:lambda:us-west-2:${AWS::AccountId}:function:${ScoringFunction}
+      PayloadFormatVersion: "2.0"
+
+  ChatIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:lambda:us-west-2:${AWS::AccountId}:function:${ChatFunction}
+      PayloadFormatVersion: "2.0"
+
+  AnswersIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt AnswersFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  ScoreRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: POST /api/score
+      Target: !Sub integrations/${ScoringIntegration}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref SignedIn
+
+  AskRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: POST /api/questions
+      Target: !Sub integrations/${ChatIntegration}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref SignedIn
+
+  CheckRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: GET /api/questions/{question_id}
+      Target: !Sub integrations/${ChatIntegration}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref SignedIn
+
+  PickRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: GET /api/demo-picks/{pick}
+      Target: !Sub integrations/${AnswersIntegration}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref SignedIn
+
+  RevealRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: GET /api/transactions/{transaction_id}/answer
+      Target: !Sub integrations/${AnswersIntegration}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref SignedIn
+
+  CallScoring:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ScoringFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:us-west-2:${AWS::AccountId}:${Api}/*
+
+  CallChat:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ChatFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:us-west-2:${AWS::AccountId}:${Api}/*
+
+  CallAnswers:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AnswersFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:us-west-2:${AWS::AccountId}:${Api}/*
+
+  # The reveal, and the Fraud and Tricky picks. This is the only role that can read true labels.
+
+  AnswersLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /aws/lambda/fraudlens-answers
+      RetentionInDays: 30
+
+  AnswersRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: answers
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # One file, with only the demo transactions. The rest of the folder stays closed.
+              - Sid: ReadTheDemoAnswers
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub arn:aws:s3:::${BucketName}/prepared/answers/demo_queue/answers.parquet
+              - Sid: WriteLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:us-west-2:${AWS::AccountId}:log-group:/aws/lambda/fraudlens-answers:*
+
+  AnswersFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AnswersLogs
+    Properties:
+      FunctionName: fraudlens-answers
+      Description: Reveals the true label of a demo transaction, and picks fraud or tricky ones
+      Runtime: python3.11
+      Architectures: [x86_64]
+      Handler: fraudlens.answers.handler.handler
+      Role: !GetAtt AnswersRole.Arn
+      # "aws cloudformation package" uploads this file and puts its S3 address here.
+      Code: ../data/web/answers-lambda.zip
+      # AWS's own pandas layer, which can read Parquet files. The scoring function uses it too.
+      Layers: [arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python311:35]
+      MemorySize: 1024
+      Timeout: 25
+      Environment:
+        Variables:
+          BUCKET: !Ref BucketName
+
+Outputs:
+  PageAddress:
+    Value: !Sub https://${Distribution.DomainName}/
+  SiteBucket:
+    Value: !Ref SiteBucket
+  DistributionId:
+    Value: !Ref Distribution
+  UserPoolId:
+    Value: !Ref Users
+  # The page's config.js. Nothing in it is secret.
+  PageConfig:
+    Value: !Sub
+      - 'window.FRAUDLENS_CONFIG = { apiUrl: "/api", signInUrl: "https://fraudlens-${Id}.auth.us-west-2.amazoncognito.com", clientId: "${Client}" };'
+      - Id: !Select [4, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]

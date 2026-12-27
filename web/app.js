@@ -1,5 +1,6 @@
 (() => {
   const api = window.fraudlensApi;
+  const signIn = window.fraudlensSignIn;
   const $ = (id) => document.getElementById(id);
 
   // The same names the reasons use, from src/fraudlens/model/reasons.py. A test compares them.
@@ -30,6 +31,8 @@
   let current = null; // the case on screen, or null
   let pulling = false;
   let asking = false;
+  let call = null; // what the analyst said about a referred case: "fraud", "legitimate", or null
+  let answeredIds = []; // questions Claude has answered about this case, oldest first
 
   // Everything goes in as text, never as HTML, so nothing in the data or an answer can run.
   function el(tag, text, className) {
@@ -81,7 +84,8 @@
     } catch (error) {
       console.error(error);
       $("details").hidden = true;
-      setMessage("Couldn't score a transaction. Pull again to retry.");
+      const signedOut = !$("signed-out").hidden;
+      setMessage(signedOut ? null : "Couldn't score a transaction. Pull again to retry.");
     } finally {
       clearTimeout(slow);
       setPullBusy(false);
@@ -110,7 +114,12 @@
     $("reasons").replaceChildren(...result.reasons.map((reason) => el("li", reason.text)));
 
     showFacts(t);
-    $("reveal").hidden = false;
+    // On a referred case, the analyst makes the call before seeing the label.
+    call = null;
+    const needsCall = result.decision === "refer";
+    $("call").hidden = !needsCall;
+    $("your-call").hidden = true;
+    $("reveal").hidden = needsCall;
     $("reveal").disabled = false;
     $("answer").hidden = true;
     $("details").hidden = false;
@@ -142,7 +151,7 @@
         ? "Unknown, online"
         : `${Math.round(t.distance_from_home_km).toLocaleString("en-US")} km`;
     const facts = [
-      ["Customer", t.customer_name],
+      ["Customer", t.customer_name ?? "Not recorded"],
       ["Home city", `${t.home_city}, ${t.home_state}`],
       ["Customer ID", t.customer_id],
       ["Card", `ending in ${t.card_last4}`],
@@ -158,6 +167,15 @@
         return row;
       }),
     );
+  }
+
+  function makeCall(choice) {
+    call = choice;
+    $("call").hidden = true;
+    $("your-call").textContent = `Your call: ${choice}.`;
+    $("your-call").hidden = false;
+    $("reveal").hidden = false;
+    $("reveal").focus({ preventScroll: true });
   }
 
   async function reveal() {
@@ -180,7 +198,9 @@
   }
 
   function outcome(decision, isFraud) {
-    if (decision === "refer") return "FraudLens left this one for an analyst to decide.";
+    if (decision === "refer") {
+      return (call === "fraud") === isFraud ? "You made the right call." : "You called it wrong.";
+    }
     if (decision === "decline") {
       return isFraud
         ? "FraudLens declined it, which was the right call."
@@ -195,6 +215,7 @@
 
   function clearChat() {
     asking = false;
+    answeredIds = [];
     $("thread").replaceChildren();
     $("suggestions").replaceChildren();
     $("question").value = "";
@@ -258,11 +279,18 @@
 
   // An answer can take longer than one web request is allowed to, so the page checks back for it.
   async function waitForAnswer(about, question) {
-    const { question_id: id } = await api.ask(about.transaction.transaction_id, question);
+    const { question_id: id } = await api.ask(
+      about.transaction.transaction_id,
+      question,
+      answeredIds,
+    );
     const giveUpAt = Date.now() + MAX_CHAT_WAIT_MS;
     while (current === about) {
       const result = await api.checkQuestion(id);
-      if (result.status === "done") return result;
+      if (result.status === "done") {
+        if (current === about) answeredIds.push(id);
+        return result;
+      }
       if (result.status === "failed") throw new Error("The question failed");
       if (Date.now() > giveUpAt) throw new Error("The answer took too long");
       await wait(api.pollMs);
@@ -292,14 +320,53 @@
     $("thread").scrollTop = $("thread").scrollHeight;
   }
 
+  // Sign-in. Sample mode doesn't need it.
+
+  function showSignIn(note) {
+    current = null;
+    clearChat();
+    $("question").placeholder = "Sign in first";
+    setMessage(null);
+    if (note) $("sign-in-note").textContent = note;
+    for (const id of ["pull", "empty", "details", "sign-out"]) $(id).hidden = true;
+    $("signed-out").hidden = false;
+  }
+
+  async function openPage() {
+    if (api.isSample) return;
+    for (const id of ["pull", "empty"]) $(id).hidden = true;
+    try {
+      await signIn.finish();
+    } catch (error) {
+      console.error(error);
+      showSignIn("That sign-in didn't work. Try again.");
+      return;
+    }
+    if (!signIn.token()) {
+      showSignIn();
+      return;
+    }
+    for (const id of ["pull", "empty", "sign-out"]) $(id).hidden = false;
+  }
+
+  window.addEventListener("fraudlens-signed-out", () => {
+    showSignIn("Your sign-in ran out. Sign in again to keep going.");
+  });
+  $("sign-in").addEventListener("click", () => signIn.start());
+  $("sign-out").addEventListener("click", () => signIn.signOut());
+
   $("sample-note").hidden = !api.isSample;
   $("pull").addEventListener("submit", (event) => {
     event.preventDefault();
     pull(new FormData(event.target).get("pick"));
   });
+  for (const button of $("call").querySelectorAll("button")) {
+    button.addEventListener("click", () => makeCall(button.value));
+  }
   $("reveal").addEventListener("click", reveal);
   $("ask").addEventListener("submit", (event) => {
     event.preventDefault();
     ask($("question").value.trim());
   });
+  openPage();
 })();

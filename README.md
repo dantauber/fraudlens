@@ -159,7 +159,7 @@ To see the analyst page, open it in a browser. On a Mac:
 open web/index.html
 ```
 
-For now it runs on made-up sample cases and says so on screen. It connects to the real scoring and chat once `apiUrl` is set in [config.js](web/config.js).
+This copy runs on made-up sample cases and says so on screen. The deployed page uses the real model and Claude instead.
 
 To run the checks:
 
@@ -168,7 +168,7 @@ uv run ruff check
 uv run pytest
 ```
 
-To deploy the functions on AWS, follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md) and then the [chat Lambda steps](docs/deploy-chat-lambda.md).
+To deploy the functions on AWS, follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md) then the [chat Lambda steps](docs/deploy-chat-lambda.md), then the [web app steps](docs/deploy-web-app.md).
 
 ## Still to come
 
@@ -181,7 +181,7 @@ By December 31, 2026:
 - [x] Claude's lookup tools, running on Athena
 - [ ] Chat Lambda function with Guardrails (written, not deployed)
 - [ ] Model training on SageMaker (it was trained locally)
-- [ ] Web app with sign-in, connected to scoring and chat
+- [ ] Web app with sign-in, connected to scoring and chat (written, not deployed)
 - [ ] Screenshots and a demo video
 
 First week of January 2027:

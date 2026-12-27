@@ -23,6 +23,7 @@ MODULES = (
     "lookup/queries.py",
     "lookup/runner.py",
     "lookup/tools.py",
+    "web_request.py",
 )
 
 

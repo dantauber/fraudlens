@@ -22,6 +22,7 @@
         </fieldset>
         <button type="submit" class="primary">Pull a transaction</button>
       </form>
+      <button type="button" id="sign-out" hidden>Sign out</button>
     </header>
 
     <main>
@@ -29,6 +30,11 @@
         <div id="empty" class="empty">
           <h2>No transaction yet</h2>
           <p>Pull one to see its score, the decision, and the reasons behind it.</p>
+        </div>
+        <div id="signed-out" class="empty" hidden>
+          <h2>Sign in to start</h2>
+          <p id="sign-in-note">You'll come right back here.</p>
+          <button type="button" id="sign-in" class="primary">Sign in</button>
         </div>
         <p id="message" class="message" hidden></p>
 
@@ -62,7 +68,16 @@
           <h3>Transaction and customer</h3>
           <dl id="facts" class="facts"></dl>
 
+          <div id="call" class="call">
+            <h3>What's your call?</h3>
+            <div class="calls">
+              <button type="button" value="fraud">Fraud</button>
+              <button type="button" value="legitimate">Legitimate</button>
+            </div>
+          </div>
+
           <div class="reveal">
+            <p id="your-call" hidden></p>
             <button type="button" id="reveal">Reveal the true label</button>
             <p id="answer" class="answer" hidden></p>
           </div>
@@ -87,6 +102,7 @@
     </main>
 
     <script src="config.js"></script>
+    <script src="sign-in.js"></script>
     <script src="api.js"></script>
     <script src="app.js"></script>
   </body>

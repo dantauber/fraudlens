@@ -14,6 +14,9 @@ Answer: {"action": "answer", "question_id": "..."} is only for the function to c
 previous_ids is optional. It holds earlier questions about the same transaction, oldest first, so
 Claude can follow a conversation. Their text comes from S3 and not from the browser.
 
+The web page reaches this through API Gateway: POST /api/questions asks, and
+GET /api/questions/{question_id} checks.
+
 Guardrails checks the question before anything is saved or sent to Claude, and checks the answer
 before anyone sees it. A blocked question is never stored, since it could hold a card number.
 """
@@ -30,6 +33,8 @@ from functools import cache
 import boto3
 from botocore.exceptions import ClientError
 
+from fraudlens.web_request import is_web_request, read_body
+
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
@@ -41,6 +46,8 @@ TRANSACTION_ID = re.compile(r"[0-9a-f]{32}")
 
 
 def handler(event: dict, context: object = None) -> dict:
+    if is_web_request(event):
+        event = from_web(event)
     action = event.get("action")
     if action == "ask":
         return ask(event)
@@ -49,6 +56,13 @@ def handler(event: dict, context: object = None) -> dict:
     if action == "answer":
         return answer(event)
     return {"error": 'The action has to be "ask" or "check".'}
+
+
+def from_web(event: dict) -> dict:
+    """The route picks the action, so the page can't start an "answer" run itself."""
+    if event["routeKey"].startswith("POST "):
+        return read_body(event) | {"action": "ask"}
+    return {"action": "check", "question_id": event["pathParameters"]["question_id"]}
 
 
 def ask(event: dict) -> dict:

@@ -21,6 +21,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     package_lambda.add_argument("--model-dir", type=Path, default=Path("data/model"))
     package_chat = commands.add_parser("package-chat-lambda", help="pack the chat Lambda function")
     package_chat.add_argument("--out-dir", type=Path, default=Path("data/chat"))
+    package_answers = commands.add_parser(
+        "package-answers-lambda", help="pack the Lambda function that reveals the true labels"
+    )
+    package_answers.add_argument("--out-dir", type=Path, default=Path("data/web"))
     check_chat = commands.add_parser(
         "check-chat", help="ask the deployed chat function test questions (costs money)"
     )
@@ -53,6 +57,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _package_lambda(args)
     if args.command == "package-chat-lambda":
         return _package_chat_lambda(args)
+    if args.command == "package-answers-lambda":
+        return _package_answers_lambda(args)
     if args.command == "check-chat":
         return _check_chat(args)
     if args.command == "train":
@@ -102,6 +108,14 @@ def _package_chat_lambda(args: argparse.Namespace) -> int:
 
     package = package_chat_lambda(args.out_dir)
     print(f"Saved to {package} ({package.stat().st_size / 1e6:.1f} MB)")
+    return 0
+
+
+def _package_answers_lambda(args: argparse.Namespace) -> int:
+    from fraudlens.answers.package import package_answers_lambda
+
+    package = package_answers_lambda(args.out_dir)
+    print(f"Saved to {package} ({package.stat().st_size / 1e3:.0f} KB)")
     return 0
 
 

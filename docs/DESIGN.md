@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 26, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function and the Athena lookup tools are also live. The chat function is written but not deployed, and the web app isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
+> Status: design, December 26, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function and the Athena lookup tools are also live. The chat function is live too, and the web app is ready to deploy. The model's numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
@@ -21,7 +21,9 @@ Everything runs in us-west-2.
 3. **Score.** The analyst signs in to a web app and pulls a transaction the model hasn't seen. A Lambda function calls the model, saves the result, and returns a decision with the reasons behind it.
 4. **Investigate.** The analyst asks a question. A second Lambda function passes it to Claude on Amazon Bedrock, along with a set of MCP tools that look up answers in S3 through Athena.
 
-The web page is served from S3 through CloudFront. Cognito handles sign-in, and API Gateway connects the page to the two Lambda functions.
+The web page is served from S3 through CloudFront. Cognito handles sign-in, and API Gateway connects the page to the two Lambda functions. The API sits behind the same CloudFront address as the page. The [web app steps](deploy-web-app.md) cover the setup.
+
+**When the model is asleep.** API Gateway stops waiting after 30 seconds, and a serverless endpoint can take longer than that to wake up. If that happens, the page tries again, up to two more times. A pull that timed out can still finish in the background and save a score, which does no harm.
 
 ## 3. Data
 
@@ -29,7 +31,8 @@ The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-d
 
 - **Simulated IP addresses and devices.** Sparkov doesn't have these, so the prep job adds them, including a few planted fraud rings that share them. They're for the analyst's questions only. If the model saw them, it would just be learning a pattern I made up.
 - **Demo queue.** About 200 December transactions: 100 fraud, 60 normal, and 40 that are legitimate but unusual. That's far more fraud than the full dataset has, so metrics come only from the test set, where fraud stays at about 0.5%.
-- **Hidden answers.** The true label for the transaction under review stays hidden from the analyst and from Claude until it's revealed.
+- **Hidden answers.** The true label for the transaction under review stays hidden from the analyst until it's revealed, and Claude never gets it. A small third function handles the reveal, along with the Fraud and Tricky picks. It's the only one that can read true labels, and only for the demo queue. A pick returns just a transaction ID, so the label isn't sent to the page until the analyst asks for it.
+- **The analyst's call.** On a referred transaction, the analyst chooses Fraud or Legitimate before the reveal. The page doesn't save the choice.
 
 Simulated data doesn't predict real fraud. The results will only show how the approach works on this dataset.
 
@@ -97,7 +100,7 @@ Card numbers, CVVs, and PINs are blocked in both questions and answers. The prot
 - **Customer details:** analysts see a name and home city. Street address and job are dropped during prep.
 - **Names and Claude:** the app and the tools give Claude a customer ID, not a name. A name adds privacy and bias risk without making the answers better. If an analyst types a name into a question, Claude will still see it.
 - **Age and gender:** kept in a separate table that only a group-totals tool can read, for questions like whether the model is fair across age groups. Very small groups aren't shown.
-- **Access:** analysts sign in through Cognito. Each AWS service gets its own least-privilege IAM role, and there are no access keys on EC2, in Lambda, or in the repo.
+- **Access:** analysts sign in through Cognito, and every API request needs a valid sign-in. Accounts are added by hand, because nobody can sign themselves up. A bank would use its own single sign-on and require a second factor. Each AWS service gets its own least-privilege IAM role, and there are no access keys on EC2, in Lambda, or in the repo.
 - **Audit and PCI:** S3 data is encrypted at rest, and CloudTrail logs AWS API activity. The design aims to align with PCI DSS v4.0.1, but it hasn't been assessed.
 
 ## 7. Key choices

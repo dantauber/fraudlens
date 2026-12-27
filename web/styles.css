@@ -203,6 +203,10 @@ main {
   color: var(--soft);
 }
 
+.empty button {
+  margin-top: 1.2rem;
+}
+
 .empty h2 {
   color: var(--ink);
   margin-bottom: 0.4rem;
@@ -377,6 +381,20 @@ main {
 .facts dd {
   text-align: right;
   overflow-wrap: anywhere;
+}
+
+.call {
+  margin-top: 2rem;
+}
+
+.calls {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
+
+#your-call {
+  margin-bottom: 0.75rem;
 }
 
 .reveal {

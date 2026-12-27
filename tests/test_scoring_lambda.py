@@ -205,3 +205,9 @@ def test_cli_packages_it(model_dir, tmp_path, capsys):
     assert (model_dir / "scoring-lambda.zip").read_bytes() == first
     assert main(["package-lambda", "--model-dir", str(tmp_path / "none")]) == 1
     assert "fraudlens train" in capsys.readouterr().err
+
+
+def test_the_web_page_gets_the_same_response(aws):
+    event = {"requestContext": {}, "body": json.dumps({"transaction_id": "quiet"})}
+    assert aws.handler(event)["transaction"]["transaction_id"] == "quiet"
+    assert "error" in aws.handler({"requestContext": {}, "body": "nonsense"})

@@ -20,6 +20,7 @@ MODULES = (
     "model/reasons.py",
     "scoring/__init__.py",
     "scoring/handler.py",
+    "web_request.py",
 )
 
 

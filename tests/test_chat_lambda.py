@@ -453,3 +453,13 @@ def test_every_model_in_the_docs_has_a_price(model):
 
 def test_cost_is_left_out_for_a_model_with_no_price():
     assert check.find_cost({"model": "anthropic.claude-new", "usage": {"input_tokens": 5}}) == 0
+
+
+def test_the_web_page_can_ask_and_check(chat):
+    body = {"transaction_id": ID, "question": "Why was this approved?", "action": "answer"}
+    route = {"requestContext": {}, "routeKey": "POST /api/questions", "body": json.dumps(body)}
+    question_id = chat.handler(route)["question_id"]
+    assert chat.started == [{"action": "answer", "question_id": question_id}]
+    route = {"requestContext": {}, "routeKey": "GET /api/questions/{question_id}"}
+    route["pathParameters"] = {"question_id": question_id}
+    assert chat.handler(route) == {"status": "running"}

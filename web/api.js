@@ -1,29 +1,51 @@
 // Everything the page asks the backend for. app.js only knows these four functions, so if a
 // response changes, this is the file to change.
 //
-//   score(pick)              -> { transaction, result }
-//   ask(transactionId, text) -> { question_id }
-//   checkQuestion(id)        -> { status: "running" | "done" | "failed", answer, queries }
-//   reveal(transactionId)    -> { is_fraud }
+//   score(pick)                           -> { transaction, result }
+//   ask(transactionId, text, previousIds) -> { question_id }
+//   checkQuestion(id)                     -> { status: "running" | "done" | "failed",
+//                                              answer, queries }
+//   reveal(transactionId)                 -> { is_fraud }
 //
-// Only /score is settled, with the scoring Lambda. The other routes are proposals until the chat and
-// API Gateway steps are built. The true label only ever comes from reveal(), so the page can't show
-// or leak it early.
-//
-// Sign-in isn't here yet. When Cognito is set up, its token gets added in request().
+// The routes are in infra/web.yaml. The true label only ever comes from reveal(), so the page can't
+// show or leak it early.
 (() => {
   const { apiUrl } = window.FRAUDLENS_CONFIG;
+  const signIn = window.fraudlensSignIn;
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
   async function request(method, path, body) {
-    const response = await fetch(apiUrl.replace(/\/$/, "") + path, {
+    const headers = { Authorization: `Bearer ${signIn.token()}` };
+    if (body) headers["Content-Type"] = "application/json";
+    const response = await fetch(apiUrl + path, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers,
       body: body && JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(`${method} ${path} returned ${response.status}`);
+    if (response.status === 401) {
+      signIn.forget();
+      window.dispatchEvent(new Event("fraudlens-signed-out"));
+    }
+    if (!response.ok) {
+      const error = new Error(`${method} ${path} returned ${response.status}`);
+      throw Object.assign(error, { status: response.status });
+    }
     const data = await response.json();
     if (data.error) throw new Error(`${method} ${path}: ${data.error}`);
     return data;
+  }
+
+  // API Gateway gives up after 30 seconds, but the model can take longer than that to wake up. It
+  // keeps waking up in the meantime, so trying again works.
+  async function requestScore(body) {
+    for (let triesLeft = 2; ; triesLeft -= 1) {
+      try {
+        return await request("POST", "/score", body);
+      } catch (error) {
+        if (![503, 504].includes(error.status) || !triesLeft) throw error;
+      }
+      await wait(3000);
+    }
   }
 
   const live = {
@@ -32,12 +54,16 @@
     // The scoring function can't see which cases are fraud or tricky, and it shouldn't. So for those
     // picks, the function that holds the answers chooses a transaction, and scoring only gets its ID.
     async score(pick) {
-      if (pick === "random") return request("POST", "/score", { pick });
+      if (pick === "random") return requestScore({ pick });
       const { transaction_id } = await request("GET", `/demo-picks/${pick}`);
-      return request("POST", "/score", { transaction_id });
+      return requestScore({ transaction_id });
     },
-    ask: (transactionId, question) =>
-      request("POST", "/questions", { transaction_id: transactionId, question }),
+    ask: (transactionId, question, previousIds) =>
+      request("POST", "/questions", {
+        transaction_id: transactionId,
+        question,
+        previous_ids: previousIds,
+      }),
     checkQuestion: (id) => request("GET", `/questions/${encodeURIComponent(id)}`),
     reveal: (transactionId) =>
       request("GET", `/transactions/${encodeURIComponent(transactionId)}/answer`),
@@ -45,7 +71,6 @@
 
   // Sample mode. The files load as scripts, not with fetch, so the page also works when it's
   // opened straight from disk. The answers file isn't loaded until the first reveal.
-  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const loading = {};
 
   function load(file) {

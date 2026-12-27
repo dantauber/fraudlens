@@ -432,6 +432,13 @@ def test_check_catches_slips_from_the_first_live_run(answer, problem):
     assert not problem or problem in problems[0]
 
 
+def test_check_catches_reasons_claude_made_up():
+    answer = "All three factors are typical for this customer, and none raised the score."
+    result = {"status": "done", "blocked": False, "queries": [{"name": "Latest score"}]}
+    problems = check.find_problems(check.QUESTIONS[0], result | {"answer": answer})
+    assert problems == ["The saved reasons don't say this: typical, none raised"]
+
+
 def test_check_catches_other_problems():
     why = check.QUESTIONS[0]
     result = {"status": "done", "blocked": False, "queries": [], "unanswered": []}

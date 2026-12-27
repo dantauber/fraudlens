@@ -60,13 +60,22 @@ EndDate = Annotated[dt.date, Field(description="Last day to include. Data ends 2
 Result = dict[str, object]
 
 
+# Only the strongest reasons on one side are saved, so the other side has to be spelled out.
+REASONS_NOTE = (
+    "Give the reasons as written. They're only the main ones behind this decision, so other "
+    "things may have pushed the score the other way. They don't say what's typical for the "
+    "customer."
+)
+
+
 class LookupTools:
     def __init__(self, runner: Runner) -> None:
         self.runner = runner
 
     def get_transaction(self, transaction_id: TransactionId) -> Result:
-        """Get one transaction: customer ID, merchant, category, amount, home city, distance from
-        home, and the IP address and device for online purchases."""
+        """Get one transaction: customer ID, merchant, category, amount, the customer's home city,
+        distance from home, and the IP address and device for online purchases. There's no city for
+        the merchant."""
         query = queries.transaction(transaction_id)
         rows = self._run(query)
         if not rows:
@@ -75,16 +84,16 @@ class LookupTools:
 
     def get_score(self, transaction_id: TransactionId) -> Result:
         """Get the saved scoring result for a transaction: the decision, the model's score, and
-        the reasons. Use this to explain why it was approved, referred, or declined. A positive push
-        raised the score and a negative one lowered it."""
+        the main reasons. Use this to explain why it was approved, referred, or declined."""
         query = queries.latest_score(transaction_id)
         rows = self._run(query)
         if not rows:
             return _result(query, note="This transaction doesn't have a saved score.")
         row = rows[0]
-        for name in ("reasons", "cutoffs"):
-            row[name] = _from_json(row[name])
-        return _result(query, score=row)
+        row["score"] = _score_text(row["score"])
+        row["cutoffs"] = _from_json(row["cutoffs"])
+        row |= _reasons(_from_json(row.pop("reasons")))
+        return _result(query, score=row, note=REASONS_NOTE)
 
     def find_similar_transactions(
         self,
@@ -296,6 +305,27 @@ def _result(query: Query, **parts: object) -> Result:
 def _check_dates(start: dt.date | None, end: dt.date | None) -> None:
     if start is not None and end is not None and start > end:
         raise ToolError("The start date is after the end date.")
+
+
+def _score_text(score: float | None) -> str | None:
+    """Written out the way the web page shows it, so Claude has nothing to round."""
+    if score is None:
+        return None
+    if score < 0.001:
+        return "under 0.001"
+    if score > 0.999:
+        return "over 0.999"
+    return f"{score:.3f}"
+
+
+def _reasons(saved: list[dict]) -> dict[str, list[str]]:
+    """Sort the reasons by what they did to the score. The sizes only mean something to a model."""
+    found: dict[str, list[str]] = {}
+    for reason in saved:
+        push = reason.get("push") or 0
+        name = "raised_the_score" if push > 0 else "lowered_the_score" if push < 0 else "reasons"
+        found.setdefault(name, []).append(reason["text"])
+    return found
 
 
 def _from_json(value: object) -> object:

@@ -27,8 +27,6 @@ window.FRAUDLENS_SAMPLES = {
       },
       "result": {
         "decision": "refer",
-        "model_decision": "refer",
-        "model_available": true,
         "score": 0.871,
         "cutoffs": {
           "refer": 0.113,
@@ -36,27 +34,14 @@ window.FRAUDLENS_SAMPLES = {
         },
         "reasons": [
           {
-            "source": "rule",
-            "code": "large_for_customer",
-            "text": "Amount is $500 or more and at least 10 times this customer's average"
-          },
-          {
-            "source": "rule",
-            "code": "large_late_night",
-            "text": "Purchase of $500 or more between 10 PM and 4 AM"
-          },
-          {
-            "source": "model",
             "code": "amount",
             "text": "Amount of $892.16 is far above this customer's normal (11.4 times their average)"
           },
           {
-            "source": "model",
             "code": "time",
             "text": "Purchase was made late at night (around 11 PM)"
           },
           {
-            "source": "model",
             "code": "pace",
             "text": "The card was already used 3 times in the past hour"
           }
@@ -64,7 +49,7 @@ window.FRAUDLENS_SAMPLES = {
       },
       "answers": {
         "Why was this referred?": {
-          "answer": "The model scored it 0.871, which is in the range that goes to an analyst. The biggest reason was the amount: $892.16 is 11.4 times this customer's average. It was also made around 11 PM, and the card had been used 3 times in the hour before.\n\nTwo rules flagged it as well, one for the size of the purchase and one for a large purchase late at night.",
+          "answer": "The model scored it 0.871, which is in the range that goes to an analyst. The biggest reason was the amount: $892.16 is 11.4 times this customer's average. It was also made around 11 PM, and the card had been used 3 times in the hour before.",
           "queries": [
             {
               "name": "Score and reasons for this transaction",
@@ -111,8 +96,6 @@ window.FRAUDLENS_SAMPLES = {
       },
       "result": {
         "decision": "decline",
-        "model_decision": "decline",
-        "model_available": true,
         "score": 0.998,
         "cutoffs": {
           "refer": 0.113,
@@ -120,17 +103,14 @@ window.FRAUDLENS_SAMPLES = {
         },
         "reasons": [
           {
-            "source": "model",
             "code": "amount_vs_category",
             "text": "Amount is 4.2 times what this customer usually spends on store groceries"
           },
           {
-            "source": "model",
             "code": "time",
             "text": "Purchase was made late at night (around 2 AM)"
           },
           {
-            "source": "model",
             "code": "recent_spending",
             "text": "The card had already spent $964 in the past 24 hours and $1,207 in the past 7 days"
           }
@@ -138,7 +118,7 @@ window.FRAUDLENS_SAMPLES = {
       },
       "answers": {
         "Why was this declined?": {
-          "answer": "The model scored it 0.998, above the 0.960 cutoff for an automatic decline. $318.40 is 4.2 times what this customer usually spends on store groceries, it was made around 2 AM, and the card had already spent $964 in the past 24 hours.\n\nNo rules fired, so this was the model's decision alone.",
+          "answer": "The model scored it 0.998, above the 0.960 cutoff for an automatic decline. $318.40 is 4.2 times what this customer usually spends on store groceries, it was made around 2 AM, and the card had already spent $964 in the past 24 hours.",
           "queries": [
             {
               "name": "Score and reasons for this transaction",
@@ -176,34 +156,29 @@ window.FRAUDLENS_SAMPLES = {
       },
       "result": {
         "decision": "refer",
-        "model_decision": "approve",
-        "model_available": true,
-        "score": 0.046,
+        "score": 0.207,
         "cutoffs": {
           "refer": 0.113,
           "decline": 0.96
         },
         "reasons": [
           {
-            "source": "rule",
-            "code": "large_late_night",
-            "text": "Purchase of $500 or more between 10 PM and 4 AM"
+            "code": "amount",
+            "text": "Amount of $684.50 is far above this customer's normal (5.9 times their average)"
           },
           {
-            "source": "model",
-            "code": "familiarity",
-            "text": "The card was used at this merchant 2 times before"
+            "code": "time",
+            "text": "Purchase was made late at night (around 10 PM)"
           },
           {
-            "source": "model",
-            "code": "pace",
-            "text": "The card wasn't used in the past 24 hours"
+            "code": "amount_vs_category",
+            "text": "Amount is 2.3 times what this customer usually spends on online shopping"
           }
         ]
       },
       "answers": {
         "Why was this referred?": {
-          "answer": "A rule sent it to you: any purchase of $500 or more between 10 PM and 4 AM gets a review. The model scored it 0.046, which would have been an approval by itself. The card had been used at this merchant twice before, which helped keep the score down.",
+          "answer": "The model scored it 0.207, above the 0.113 where reviews start but well short of the 0.960 for a decline. $684.50 is 5.9 times this customer's average, and it was made around 10 PM.",
           "queries": [
             {
               "name": "Score and reasons for this transaction",
@@ -250,8 +225,6 @@ window.FRAUDLENS_SAMPLES = {
       },
       "result": {
         "decision": "approve",
-        "model_decision": "approve",
-        "model_available": true,
         "score": 0.021,
         "cutoffs": {
           "refer": 0.113,
@@ -259,17 +232,14 @@ window.FRAUDLENS_SAMPLES = {
         },
         "reasons": [
           {
-            "source": "model",
             "code": "familiarity",
             "text": "The card was used at this merchant 3 times before"
           },
           {
-            "source": "model",
             "code": "recent_spending",
             "text": "The card had already spent $42 in the past 24 hours and $310 in the past 7 days"
           },
           {
-            "source": "model",
             "code": "distance",
             "text": "The merchant is about 18 km from the customer's home"
           }
@@ -277,7 +247,7 @@ window.FRAUDLENS_SAMPLES = {
       },
       "answers": {
         "Why was this approved?": {
-          "answer": "The model scored it 0.021, below the 0.113 where reviews start, and no rules fired. The customer had been to this merchant 3 times before, it's about 18 km from home, and spending over the past week was modest.\n\nThe amount and the hour are both unusual for this customer, but they didn't push the score up enough for a review.",
+          "answer": "The model scored it 0.021, below the 0.113 where reviews start. The customer had been to this merchant 3 times before, it's about 18 km from home, and spending over the past week was modest.\n\nThe amount and the hour are both unusual for this customer, but they didn't push the score up enough for a review.",
           "queries": [
             {
               "name": "Score and reasons for this transaction",
@@ -315,8 +285,6 @@ window.FRAUDLENS_SAMPLES = {
       },
       "result": {
         "decision": "approve",
-        "model_decision": "approve",
-        "model_available": true,
         "score": 0.0004,
         "cutoffs": {
           "refer": 0.113,
@@ -324,17 +292,14 @@ window.FRAUDLENS_SAMPLES = {
         },
         "reasons": [
           {
-            "source": "model",
             "code": "amount",
             "text": "Amount of $58.20 is close to this customer's normal"
           },
           {
-            "source": "model",
             "code": "time",
             "text": "Purchase was made around 8 AM"
           },
           {
-            "source": "model",
             "code": "familiarity",
             "text": "The card was used at this merchant 11 times before"
           }
@@ -342,7 +307,7 @@ window.FRAUDLENS_SAMPLES = {
       },
       "answers": {
         "Why was this approved?": {
-          "answer": "Nothing about it stood out. The model scored it under 0.001 and no rules fired. The amount is close to this customer's normal, it was made around 8 AM, and the card had been used at this merchant 11 times before.",
+          "answer": "Nothing about it stood out. The model scored it under 0.001. The amount is close to this customer's normal, it was made around 8 AM, and the card had been used at this merchant 11 times before.",
           "queries": [
             {
               "name": "Score and reasons for this transaction",
@@ -380,8 +345,6 @@ window.FRAUDLENS_SAMPLES = {
       },
       "result": {
         "decision": "approve",
-        "model_decision": "approve",
-        "model_available": true,
         "score": 0.038,
         "cutoffs": {
           "refer": 0.113,
@@ -389,17 +352,14 @@ window.FRAUDLENS_SAMPLES = {
         },
         "reasons": [
           {
-            "source": "model",
             "code": "amount",
             "text": "Amount of $21.45 is well below this customer's normal"
           },
           {
-            "source": "model",
             "code": "time",
             "text": "Purchase was made around 1 PM"
           },
           {
-            "source": "model",
             "code": "pace",
             "text": "The card wasn't used in the past 24 hours"
           }
@@ -407,7 +367,7 @@ window.FRAUDLENS_SAMPLES = {
       },
       "answers": {
         "Why was this approved?": {
-          "answer": "The model scored it 0.038, below the 0.113 where reviews start, and no rules fired. It's a small purchase in the middle of the day, and the card hadn't been used in the past 24 hours.",
+          "answer": "The model scored it 0.038, below the 0.113 where reviews start. It's a small purchase in the middle of the day, and the card hadn't been used in the past 24 hours.",
           "queries": [
             {
               "name": "Score and reasons for this transaction",

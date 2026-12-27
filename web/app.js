@@ -95,12 +95,6 @@
 
   function showCase({ transaction: t, result }) {
     const decision = DECISIONS[result.decision];
-    const ruleReasons = result.reasons.filter((r) => r.source === "rule");
-    const modelReasons = result.reasons.filter((r) => r.source !== "rule");
-    // If a rule overruled the model's approval, the model's reasons argue the other way, so they
-    // get their own heading.
-    const overruled = result.model_decision === "approve" && result.decision !== "approve";
-    const mainReasons = overruled ? ruleReasons : result.reasons;
 
     $("amount").textContent = money(t.amount);
     $("merchant").textContent = `at ${t.merchant}`;
@@ -108,14 +102,12 @@
 
     $("verdict").className = `verdict ${result.decision}`;
     $("decision").textContent = decision.title;
-    $("decision-note").textContent = decisionNote(result, ruleReasons.length > 0);
+    $("decision-note").textContent = decisionNote(result);
     showScale(result);
 
     $("reasons-title").textContent = decision.why;
-    $("reasons-title").hidden = !mainReasons.length;
-    listReasons("reasons", mainReasons);
-    $("model-reasons-title").hidden = !overruled || !modelReasons.length;
-    listReasons("model-reasons", overruled ? modelReasons : []);
+    $("reasons-title").hidden = !result.reasons.length;
+    $("reasons").replaceChildren(...result.reasons.map((reason) => el("li", reason.text)));
 
     showFacts(t);
     $("reveal").hidden = false;
@@ -124,29 +116,11 @@
     $("details").hidden = false;
   }
 
-  function listReasons(id, reasons) {
-    $(id).replaceChildren(
-      ...reasons.map((reason) => {
-        const item = el("li");
-        item.append(
-          el("span", reason.source === "rule" ? "Rule" : "Model", `source ${reason.source}`),
-          el("span", reason.text),
-        );
-        return item;
-      }),
-    );
-  }
-
-  function decisionNote({ decision, model_decision: modelSays, model_available: modelUp }, byRule) {
-    if (!modelUp) return "The model was unavailable, so this comes from the rules alone.";
-    if (modelSays !== decision) {
-      return `The model alone would have ${DECISIONS[modelSays].past} it. A rule changed that.`;
-    }
-    if (decision === "approve") return "The score is low and no rule objected.";
+  function decisionNote({ decision, score }) {
+    if (score == null) return "The model was unavailable, so there's no score for this one.";
+    if (decision === "approve") return "The score is low enough to approve without an analyst.";
     if (decision === "decline") return "The score is high enough to decline without an analyst.";
-    return byRule
-      ? "The score is in the middle, and a rule flagged it too."
-      : "The score is in the middle, so a person should decide.";
+    return "The score is in the middle, so a person should decide.";
   }
 
   function showScale({ score, cutoffs }) {

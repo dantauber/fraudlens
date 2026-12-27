@@ -10,7 +10,6 @@ from fraudlens.model.decision import Cutoffs, decide
 from fraudlens.model.reasons import CATEGORY_NAMES, GROUPS
 
 WEB = Path(__file__).parent.parent / "web"
-STRICTNESS = ("approve", "refer", "decline")
 
 
 def read_json(name: str) -> dict:
@@ -25,20 +24,15 @@ IDS = [case["transaction"]["transaction_id"] for case in CASES]
 
 
 @pytest.mark.parametrize("case", CASES, ids=IDS)
-def test_decision_fits_the_score_and_rules(case):
+def test_decision_fits_the_score(case):
     result = case["result"]
-    allowed = decide(result["score"], Cutoffs(**result["cutoffs"]))
-    assert result["model_decision"] == allowed
-    if any(reason["source"] == "rule" for reason in result["reasons"]):
-        allowed = max(allowed, "refer", key=STRICTNESS.index)
-    assert result["decision"] == allowed
+    assert result["decision"] == decide(result["score"], Cutoffs(**result["cutoffs"]))
 
 
 @pytest.mark.parametrize("case", CASES, ids=IDS)
 def test_cases_use_real_categories_and_reason_codes(case):
     assert case["transaction"]["category"] in CATEGORY_NAMES
-    codes = {r["code"] for r in case["result"]["reasons"] if r["source"] == "model"}
-    assert codes <= set(GROUPS)
+    assert {reason["code"] for reason in case["result"]["reasons"]} <= set(GROUPS)
 
 
 @pytest.mark.parametrize("case", CASES, ids=IDS)

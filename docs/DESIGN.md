@@ -108,5 +108,6 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 
 ## 9. Still open
 
-- **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.
+- **The final tool list.** It needs to cover the questions in section 5.
 - **Slow chat answers.** A question that takes several Athena queries could outlast one web request, so the page may need to check back for the answer.
+- **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.

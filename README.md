@@ -138,6 +138,14 @@ The endpoint runs that file in AWS's XGBoost 3.2-0 container. The settings it ne
 uv run fraudlens check-endpoint
 ```
 
+To see why the model scored a transaction the way it did, give `explain` a transaction ID from any split. It prints the score, the reasons, what each feature did, and the real label:
+
+```bash
+uv run fraudlens explain <transaction-id>
+```
+
+Leave out the ID to get a random validation transaction, or pick another split with `--split demo`.
+
 To run the checks:
 
 ```bash

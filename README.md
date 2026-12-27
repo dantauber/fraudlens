@@ -11,21 +11,20 @@ This is a portfolio project. The client in the requirements docs, Northwind Card
 | | Job | Runs on |
 |---|---|---|
 | **Fraud model** | Scores each transaction from 0 to 1 for risk. Custom-trained on this project's data with XGBoost. | Amazon SageMaker |
-| **Rules** | Check for known warning signs. | AWS Lambda |
 | **Claude** | Explains the result and answers follow-up questions. It doesn't score transactions. | Amazon Bedrock |
 | **Analyst** | Reviews the transaction, asks questions, and makes the call on anything referred for review. | Web browser |
 
-The rules and the model score combine into one result:
+There are no fraud rules. The model's score alone decides the result:
 
-- **Decline:** the model score is very high, or a rule calls for it. The model can decline a transaction on its own.
+- **Decline:** the score is very high. No one has to sign off on it.
 - **Refer:** the score is in the middle, so an analyst reviews it.
-- **Approve:** the score is low and no rule objects.
+- **Approve:** the score is low.
 
-The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up, and each rule reports its own name. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved.
+The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved.
 
 ## Model results
 
-These are from the test set: 416,181 transactions newer than anything the model learned from, with fraud at its natural rate of 0.45%. The rules aren't built yet, so this is the model alone.
+These are from the test set: 416,181 transactions newer than anything the model learned from, with fraud at its natural rate of 0.45%.
 
 | | All cards | Without fraud-only cards |
 |---|---|---|
@@ -45,7 +44,7 @@ A few cards in Sparkov have nothing but fraud on them, which could flatter the r
 
 1. **Prepare.** A batch job on EC2 cleans the data, swaps card numbers for tokens using a KMS key, adds simulated IP addresses and devices, builds the model features, and saves everything to S3. EC2 is only used for this step.
 2. **Train.** SageMaker trains the fraud model on those features and hosts it on a serverless endpoint.
-3. **Score.** The analyst signs in through Cognito to a serverless web app, served by CloudFront, and pulls a transaction the model hasn't seen. A Lambda function runs the rules, calls the model, and returns the result.
+3. **Score.** The analyst signs in through Cognito to a serverless web app, served by CloudFront, and pulls a transaction the model hasn't seen. A Lambda function calls the model, turns the score into a decision, and returns the result.
 4. **Investigate.** The analyst asks questions. A second Lambda function gives Claude a set of MCP tools, which look up the answers in S3 using Athena. Bedrock Guardrails check the questions and answers.
 
 Everything runs in the us-west-2 region. To keep costs down, the SageMaker endpoint gets deleted after each run.

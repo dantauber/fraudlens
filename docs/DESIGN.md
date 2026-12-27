@@ -18,7 +18,7 @@ Everything runs in us-west-2.
 
 1. **Prepare.** A batch job on EC2 cleans the data, replaces card numbers with tokens, adds simulated IP addresses and devices, builds the model features, splits the data by date, and saves it to S3. EC2 does nothing else.
 2. **Train.** SageMaker trains an XGBoost model on those features and hosts it on a serverless endpoint.
-3. **Score.** The analyst signs in to a web app and pulls a transaction the model hasn't seen. A Lambda function runs the rules, calls the model, saves the result, and returns a decision with the reasons behind it.
+3. **Score.** The analyst signs in to a web app and pulls a transaction the model hasn't seen. A Lambda function calls the model, saves the result, and returns a decision with the reasons behind it.
 4. **Investigate.** The analyst asks a question. A second Lambda function passes it to Claude on Amazon Bedrock, along with a set of MCP tools that look up answers in S3 through Athena.
 
 The web page is served from S3 through CloudFront. Cognito handles sign-in, and API Gateway connects the page to the two Lambda functions.
@@ -35,13 +35,13 @@ Simulated data doesn't predict real fraud. The results will only show how the ap
 
 ## 4. Scoring and decisions
 
-The model returns a score from 0 to 1. The rules, which aren't built yet, will run next to it, and the two combine into one decision:
+The model returns a score from 0 to 1, and that score alone makes the decision:
 
 | Decision | When |
 |---|---|
-| **Decline** | The score is 0.960 or higher, or a rule calls for it. The model can decline on its own. |
+| **Decline** | The score is 0.960 or higher. No one has to sign off on it. |
 | **Refer** | The score is from 0.113 up to 0.960, so an analyst decides. |
-| **Approve** | The score is below 0.113 and no rule objects. |
+| **Approve** | The score is below 0.113. |
 
 I picked the cutoffs on the validation data to meet two goals: at least 99% of automatic declines are fraud, and at least 95% of fraud is declined or sent to an analyst. They're a tradeoff: a lower decline cutoff stops more fraud but turns away more good customers, and a wider middle band gives analysts more work. Age, gender, ZIP code, and city are left out of the model.
 
@@ -51,7 +51,7 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 **Why the scores are so high.** I checked for leakage first. Features only use earlier transactions, and there are tests for that. IDs, IP addresses, and devices never reach the model. The likely reason is that Sparkov's fraud follows simple patterns: a model that sees only the amount, hour, and purchase type gets a validation PR-AUC of 0.84, and adding the rest, mostly customer history, brings it to 0.97. Real fraud would be much harder.
 
-**Every result comes with reasons.** Rules name themselves. For the model, SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
+**Every result comes with reasons.** SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
 
 **If the model is down,** the transaction goes to an analyst with a "model unavailable" reason, so nothing is approved without a score. The function also logs an error.
 
@@ -93,6 +93,7 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 | I chose | Instead of | Why | What it costs |
 |---|---|---|---|
 | **A trained model on SageMaker for scoring** | Claude for scoring | It's faster and cheaper per transaction, and the same input gets the same score, which is easier to audit. | It needs labeled data and retraining, and it can miss fraud that doesn't look like its training data. |
+| **The model alone making the decision** | Fraud rules running next to the model | This project is an exercise in machine learning, and the results show what the model can do by itself. I tried four simple rules on the validation data, and the model already caught most of what they looked for. | The rules would have raised the fraud caught from 95.0% to 96.7%, but analyst reviews would have gone from 0.15% to 0.71% of transactions. There's also no backup decision if the model is down. |
 | **SHAP inside the endpoint** | SHAP in the Lambda function, or SageMaker Clarify | One call returns the score and the reasons from the same model. The Lambda function would need its own copy of the model, and Clarify is another service to set up. | A small custom script to maintain, and SHAP explains the model's score, not whether the charge is really fraud. |
 | **MCP tools with preset queries** | RAG | The questions are about rows in a table and need exact counts and matches. RAG is built for searching documents, and there aren't any here. | Every new kind of question needs a tool that covers it. |
 | **Preset queries** | Claude writing its own SQL | A wrong query can look right, or scan far more data than it should. | Claude has to say "I can't look that up" more often. |

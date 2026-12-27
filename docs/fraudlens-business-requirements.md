@@ -2,21 +2,21 @@
 
 **FraudLens: AI-Assisted Solution on AWS**
 
-> Converted from `fraudlens-business-requirements.docx` (v0.3, 12/22/2026). The Word doc is the source of truth; re-convert if it changes.
+> Converted from `fraudlens-business-requirements.docx` (v0.4, 12/26/2026). The Word doc is the source of truth; re-convert if it changes.
 
 *Fictional case study. Northwind, its stakeholders, and its data are invented for this portfolio project.*
 
 |  |  |
 |----|----|
 | **Prepared by** | Dan Tauber, Solutions Architect |
-| **Version / Date / Status** | v0.3 \| 12/22/2026 \| Draft |
+| **Version / Date / Status** | v0.4 \| 12/26/2026 \| Draft |
 | **Discovery** | Five sessions (09/29 to 12/09): sponsor and Fraud Ops interview, fraud analyst workshop, architecture and data workshop, compliance / security / model risk interview, and a findings playback |
 
 ## 1. Executive Summary
 
 - **Problem:** A static rules engine flags about 4% of card transactions for manual review, and most turn out to be legitimate. The 12-person Fraud Ops team can't absorb growth from new markets or the 2-3x holiday peak without adding headcount, and flags give analysts no reason to work from.
 
-- **Proposed solution:** Real-time fraud scoring on AWS for every card transaction, with a reason code on every flag and decline. Low-risk transactions are approved automatically, very high-risk ones are declined automatically, and the ones in between go to analysts, on a single-screen case view. The model runs alongside the existing rules engine, starting in shadow mode.
+- **Proposed solution:** Real-time fraud scoring on AWS for every card transaction, with a reason code on every flag and decline. Low-risk transactions are approved automatically, very high-risk ones are declined automatically, and the ones in between go to analysts, on a single-screen case view. The model starts in shadow mode, where it's compared with the existing rules engine, and then takes over the decisions.
 
 - **Expected outcome:** Manual reviews cut from about 4% to 1.5% or less of transactions, false declines 30% below baseline, and a reason code on 100% of decisions, with the same 12-person team handling 3x volume through the holiday peak.
 
@@ -52,11 +52,11 @@ Northwind Card Services is a privately held US fintech that issues co-branded cr
 
 | **In Scope** | **Out of Scope** |
 |----|----|
-| Real-time scoring of every credit and debit card transaction from the core banking feed | Rules engine retirement (future phase) |
+| Real-time scoring of every credit and debit card transaction from the core banking feed | Shutting down the existing rules engine (future phase; it stops making fraud decisions once the model takes over) |
 | Reason code with every flag and decline | Replacing core banking or the card processor, or changing the authorization network |
-| Risk-based routing: auto-approve low risk, send medium risk to review, and automatically decline very high risk (the rules engine and analysts can also decline) | ACH and wire fraud, account takeover, application and identity fraud, AML monitoring |
+| Risk-based routing: auto-approve low risk, send medium risk to review, and automatically decline very high risk (analysts can also decline) | ACH and wire fraud, account takeover, application and identity fraud, AML monitoring |
 | Single-screen analyst case view, replacing lookups across 3 screens | Cardholder notifications (SMS, app) |
-| Run alongside the existing rules engine, starting in shadow mode | Changes to Customer Service tools or scripts |
+| Run in shadow mode next to the existing rules engine before the model takes over the decisions | Changes to Customer Service tools or scripts |
 | Model training on historical transactions and chargeback labels, allowing for the 30-60 day label lag | Chargeback and dispute handling |
 | Load test at 3x normal volume to cover the holiday peak | Replacing the case management system |
 | Model drift and performance monitoring; decision audit log | Market-specific rules or regulations for new markets |
@@ -100,10 +100,10 @@ Northwind Card Services is a privately held US fintech that issues co-branded cr
 | **ID** | **Requirement** | **Priority** | **Acceptance Criteria** |
 |----|----|----|----|
 | FR-01 | Score every credit and debit card transaction from the core banking real-time feed | Must | Every transaction scored; scoring latency p99 under 50 ms, inside the 100 ms authorization window (see 5.2) |
-| FR-02 | Return a reason code with every flag and decline | Must | 100% of decisions carry a reason code (monthly audit-log sample); model reasons come from SHAP, and each rule reports its own name |
-| FR-03 | Auto-approve low-risk transactions, route medium-risk ones to manual review, and automatically decline very high-risk ones (see FR-10) | Must | 1.5% or less of transactions sent to manual review, without the fraud catch rate dropping below the rules-only baseline |
+| FR-02 | Return a reason code with every flag and decline | Must | 100% of decisions carry a reason code (monthly audit-log sample); the reasons come from SHAP |
+| FR-03 | Auto-approve low-risk transactions, route medium-risk ones to manual review, and automatically decline very high-risk ones (see FR-10) | Must | 1.5% or less of transactions sent to manual review, without the fraud catch rate dropping below the existing rules engine's baseline |
 | FR-04 | Show score, reasons, and transaction details, including customer name and home city, on one analyst screen | Should | Analysts no longer look up data across 3 screens |
-| FR-05 | Run alongside the existing rules engine, starting in shadow mode | Must | Exit shadow mode after 30 days with fraud catch rate at or above rules-only and false declines not higher |
+| FR-05 | Run in shadow mode next to the existing rules engine before the model takes over the decisions | Must | Exit shadow mode after 30 days with fraud catch rate at or above the existing rules engine and false declines not higher |
 | FR-06 | Log every decision in an audit log | Must | Audit log retained 12 months, with the last 3 months immediately available (PCI DSS 10.5.1) |
 | FR-07 | Monitor model drift and performance and report KPIs on a dashboard | Should | Dashboard covers all KPIs in section 3 |
 | FR-08 | Analysts can ask the AI assistant about any alert | Should | Answers are grounded in the alert's transaction and score history (via Athena SQL queries through MCP tools); no full card numbers (PAN) appear in prompts or responses, enforced with Bedrock Guardrails; responds in under 10 seconds for typical questions; the assistant is given a customer ID instead of the customer's name; every answer shows which queries it used; if the data can't answer a question, the assistant says so and the question is logged |
@@ -116,7 +116,7 @@ Northwind Card Services is a privately held US fintech that issues co-branded cr
 |----|----|----|
 | Operational Excellence | Model drift and performance monitoring, decision audit log, and KPI dashboard; managed services with built-in model monitoring | Alert when p99 scoring latency is over 50 ms for 5 minutes, model errors exceed 1% of calls, the daily manual review rate exceeds 2%, or the weekly score distribution shifts more than 10% from the training baseline |
 | Security | PCI DSS-aligned AWS environment with the smallest possible PCI scope; access control and encryption | KMS at rest, TLS 1.2+; zero long-lived credentials |
-| Reliability | If the ML model is unavailable, scoring fails open to rules-only decisions and an alert is raised. Retries and timeouts on every model call. | 99.9% availability; rules-only fallback tested before go-live |
+| Reliability | If the ML model is unavailable, the transaction is referred to an analyst with a "model unavailable" reason, and an alert is raised. Retries and timeouts on every model call. | 99.9% availability; fallback to analyst review tested before go-live |
 | Performance Efficiency | Handle 3x normal volume to cover the holiday peak; latency SLO for the scoring API | Load-tested at 3x normal volume; scoring latency p99 under 50 ms, inside the 100 ms authorization window. Note: The POV uses SageMaker serverless inference, which can have cold starts; production would use a real-time endpoint. |
 | Cost Optimization | Run-rate cost stays within the ceiling agreed with Finance | Production ceiling to be agreed with Finance |
 | Sustainability | Right-size models; smallest model that meets KPIs | Managed services |
@@ -143,7 +143,7 @@ The proof of value (POV) builds a working slice of the solution and scores held-
 |----|----|----|
 | Compute | **Amazon EC2 (Ubuntu), IAM instance role** | POV: Batch data prep only. Scoring and model calls run on Lambda. No access keys. All services run in us-west-2. |
 | Front end / API | **Amazon CloudFront, Amazon Cognito, Amazon API Gateway, AWS Lambda** | POV: Serverless web app where analysts score a transaction and ask questions. CloudFront serves the web page and Cognito handles login. Production: Serverless REST scoring API with JSON schema validation, connected to the core banking feed. |
-| AI / ML | **Amazon Bedrock (Claude), Amazon SageMaker (XGBoost; serverless inference in POV, real-time endpoint in production)** | POV: XGBoost model on SageMaker serverless inference, torn down after runs. Rules and the model score combine into approve, decline, or refer; score cutoffs are set from validation data. SHAP turns each model score into its top reasons. Claude explains the result and answers analyst questions, but doesn't score transactions. Production: SageMaker real-time endpoint. |
+| AI / ML | **Amazon Bedrock (Claude), Amazon SageMaker (XGBoost; serverless inference in POV, real-time endpoint in production)** | POV: XGBoost model on SageMaker serverless inference, torn down after runs. The model's score alone decides approve, decline, or refer; score cutoffs are set from validation data. SHAP turns each model score into its top reasons. Claude explains the result and answers analyst questions, but doesn't score transactions. Production: SageMaker real-time endpoint. |
 | Data | **Amazon S3, AWS Glue Data Catalog, Amazon Athena** | POV: S3 data lake for transactions and fraud score history, queried with SQL on demand. Pay per query, no servers. Street address is dropped during data prep. |
 | Integration | **MCP server, Amazon EventBridge** | POV: MCP tools run preset Athena SQL queries for the AI assistant. Production: EventBridge routes decline and alert events. |
 | Security | **IAM (least privilege), AWS KMS, AWS CloudTrail** | POV and Production: PAN tokenized at ingestion (KMS HMAC); only BIN + last 4 stored. Encryption at rest and in transit. Shared responsibility model. Audit trail. |
@@ -155,7 +155,7 @@ The proof of value (POV) builds a working slice of the solution and scores held-
 |----|----|----|----|
 | Rules engine only (current state) | Simple, fast, easy to audit | High false positives, misses new fraud patterns | Rejected (baseline) |
 | LLM-only scoring | Flexible reasoning, handles new patterns | Too slow and costly for real-time authorization, non-deterministic, harder to audit | Rejected |
-| Hybrid: rules + ML model in real time, LLM async for analysts | Fast and cheap in the authorization path; LLM summarizes alerts and answers analyst questions | More components to run and monitor | **Selected** |
+| ML model in real time, LLM async for analysts | Fast and cheap in the authorization path; LLM summarizes alerts and answers analyst questions | More components to run and monitor; no rules to fall back on if the model is down | **Selected** |
 | Amazon Fraud Detector (managed) | Fully managed, built for fraud | No longer open to new customers; less control over features and models | Rejected |
 | Graph-based fraud ring detection (Amazon Neptune) | Catches linked cards, devices, and merchants | Needs relationship data and more build time | Future (production) |
 

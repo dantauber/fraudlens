@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 22, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function and a first set of rules are written but not deployed. The rest isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
+> Status: design, December 22, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function is written but not deployed. The rest isn't on AWS yet. The model's numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
@@ -35,7 +35,7 @@ Simulated data doesn't predict real fraud. The results will only show how the ap
 
 ## 4. Scoring and decisions
 
-The model returns a score from 0 to 1. The rules run next to it, and the strictest result wins, so a rule can never undo a decline:
+The model returns a score from 0 to 1. The rules, which aren't built yet, will run next to it, and the two combine into one decision:
 
 | Decision | When |
 |---|---|
@@ -51,18 +51,7 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 **Why the scores are so high.** I checked for leakage first. Features only use earlier transactions, and there are tests for that. IDs, IP addresses, and devices never reach the model. The likely reason is that Sparkov's fraud follows simple patterns: a model that sees only the amount, hour, and purchase type gets a validation PR-AUC of 0.84, and adding the rest, mostly customer history, brings it to 0.97. Real fraud would be much harder.
 
-**The rules.** This is a first set, and it isn't final. All four send a transaction to an analyst. None of them declines on its own.
-
-| Rule | Fires when | Fired | Of those, fraud | New cases for an analyst | New fraud caught |
-|---|---|---|---|---|---|
-| `large_for_customer` | $500 or more, and at least 10 times the customer's average | 1,372 | 418 (30%) | 910 | 17 |
-| `large_late_night` | $500 or more, between 10 PM and 4 AM | 886 | 478 (54%) | 369 | 12 |
-| `rapid_use` | The card was already used 4 or more times in the past hour | 68 | 23 (34%) | 45 | 0 |
-| `large_new_category` | First purchase of this type on the card, for $200 or more | 54 | 54 (100%) | 0 | 0 |
-
-These counts are from the validation data (198,982 transactions, 1,163 fraud). "New" means the model alone would have approved it. Together, the rules raise the share of fraud that's declined or referred from 95.0% to 96.7%. The cost is more work: cases for an analyst go from 303 to 1,421, or from 0.15% to 0.71% of transactions. That's still under the 1.5% target, but the model already catches most of what the rules look for. `large_new_category` looks perfect here, but only a third of what it flagged in the training data was fraud, so it doesn't decline either.
-
-**If the model is down,** the rules decide alone, so a transaction that no rule flags is approved. The result says the model was unavailable, and the function logs an error.
+**If the model is down,** the transaction goes to an analyst with a "model unavailable" reason, so nothing is approved without a score. The function also logs an error.
 
 **Every result comes with reasons.** Rules name themselves. For the model, SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
 
@@ -122,5 +111,5 @@ The biggest risk is Claude guessing when no tool fits. Three things help with th
 
 ## 9. Still open
 
-- **The final rules and tool list.** The four rules above are a starting point. They change the final decisions, so the test set results above are for the model alone.
+- **The final rules and tool list.** Adding rules will change the final decisions, so the results above are for the model alone.
 - **Slow chat answers.** A question that takes several Athena queries could outlast one web request, so the page may need to check back for the answer.

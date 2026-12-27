@@ -117,7 +117,7 @@ aws lambda invoke --function-name fraudlens-scoring --cli-binary-format raw-in-b
 python3 -m json.tool /tmp/fraudlens-score.json
 ```
 
-The first call can be slow while the function and the endpoint wake up. Check that `model_available` is `true`. If it's `false`, the function couldn't use the endpoint, and the reason is in the logs:
+The first call can be slow while the function and the endpoint wake up. Check that `model_available` is `true`. If it's `false`, the function couldn't use the endpoint, so it sent the transaction to an analyst. The error is in the logs:
 
 ```bash
 aws logs tail /aws/lambda/fraudlens-scoring --since 10m
@@ -133,7 +133,7 @@ To score a certain transaction, send `{"transaction_id": "..."}` as the payload.
 
 ## Update it later
 
-After changing the code, the rules, or the model:
+After changing the code or the model:
 
 ```bash
 uv run fraudlens package-lambda

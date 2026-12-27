@@ -1,12 +1,14 @@
 """The scoring Lambda function.
 
-It gets one transaction from the demo queue, runs the rules, calls the SageMaker endpoint, decides,
+It gets one transaction from the demo queue, calls the SageMaker endpoint, decides from the score,
 saves the result to S3, and returns it with the reasons.
 
 Request:   {"pick": "random"}, or {"transaction_id": "..."} for a certain one from the queue
 Response:  {"transaction": {...}, "result": {...}}, or {"error": "..."}
 
-If the model can't be reached, the rules decide alone, the result says so, and the error is logged.
+If the model can't be reached, the transaction goes to an analyst, so nothing is approved without a
+score. The result says so, and the error is logged.
+
 It never reads the answers folder, and its IAM role can't either. That's also why it can't pick a
 fraud case on request: only the answers know which ones those are. The customer's name is in the
 response for the analyst's screen, but not in the saved result, which Claude's tools will read.
@@ -30,7 +32,12 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from fraudlens.model.decision import Cutoffs, decide
 from fraudlens.model.reasons import GROUPS, top_reasons
-from fraudlens.scoring.rules import combine, fired_rules
+
+MODEL_DOWN = {
+    "source": "model",
+    "code": "model_unavailable",
+    "text": "The model was unavailable, so there's no score and an analyst needs to review this",
+}
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -74,20 +81,19 @@ def handler(event: dict, context: object = None) -> dict:
 
 
 def score_transaction(row: dict, cutoffs: Cutoffs) -> dict:
-    # A blank is None in the request to the endpoint and NaN for the rules and reasons.
+    # A blank is None in the request to the endpoint and NaN for the reasons.
     sent = {name: None if _blank(row[name]) else float(row[name]) for name in FEATURES}
     features = {name: math.nan if value is None else value for name, value in sent.items()}
 
-    fired = fired_rules(features)
-    reasons = [{"source": "rule", "code": r.code, "text": r.name} for r in fired]
-    score = model_decision = None
     prediction = call_model(sent)
     if prediction:
         score = prediction["score"]
-        model_decision = decide(score, cutoffs)
-        raised = model_decision != "approve"
-        for reason in top_reasons(features, prediction["shap"], raised=raised):
-            reasons.append({"source": "model", **reason})
+        decision = model_decision = decide(score, cutoffs)
+        top = top_reasons(features, prediction["shap"], raised=decision != "approve")
+        reasons = [{"source": "model", **reason} for reason in top]
+    else:
+        score = model_decision = None
+        decision, reasons = "refer", [MODEL_DOWN]
 
     now = datetime.now(UTC)
     return {
@@ -95,11 +101,11 @@ def score_transaction(row: dict, cutoffs: Cutoffs) -> dict:
         "scored_at": now.strftime("%Y-%m-%d %H:%M:%S"),  # UTC, in the format Athena reads
         "transaction_id": row["transaction_id"],
         "customer_id": row["customer_id"],
-        "decision": combine(score, fired, cutoffs),
+        "decision": decision,
         "score": score,
         "model_decision": model_decision,
         "model_available": prediction is not None,
-        "rules_fired": [rule.code for rule in fired],
+        "rules_fired": [],  # always empty: only the model decides
         "reasons": reasons,
         "cutoffs": {"refer": cutoffs.refer, "decline": cutoffs.decline},
     }
@@ -119,7 +125,7 @@ def call_model(features: dict) -> dict | None:
         if not 0 <= score <= 1:
             raise ValueError(f"The score {score} isn't between 0 and 1.")
     except (BotoCoreError, ClientError, ValueError, KeyError, TypeError):
-        log.exception("MODEL_UNAVAILABLE: only the rules decided this one")
+        log.exception("MODEL_UNAVAILABLE: sent to an analyst without a score")
         return None
     return {"score": score, "shap": shap}
 

@@ -49,7 +49,7 @@ They were picked on the validation set, before the test set was scored, to meet 
 - At least 99% of automatic declines are fraud.
 - At least 95% of fraud is declined or sent to an analyst.
 
-These decisions come from the model score alone, without the fraud rules.
+These decisions come from the model score alone.
 
 | | Validation | Test |
 |---|---|---|

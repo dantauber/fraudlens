@@ -25,7 +25,7 @@ The analyst sees the top reasons behind each result. SHAP shows which features p
 
 ## Model results
 
-These are from the test set: 416,181 transactions newer than anything the model learned from, with fraud at its natural rate of 0.45%. This is the model alone, without the rules.
+These are from the test set: 416,181 transactions newer than anything the model learned from, with fraud at its natural rate of 0.45%. The rules aren't built yet, so this is the model alone.
 
 | | All cards | Without fraud-only cards |
 |---|---|---|
@@ -125,12 +125,6 @@ uv run fraudlens evaluate
 ```
 
 Training takes about four minutes and saves the model to `data/model/`. The report goes to `results/model-results.md`.
-
-To see how often each fraud rule fires on the validation data, and what the rules add to the model:
-
-```bash
-uv run fraudlens check-rules
-```
 
 To pack the model and its scoring script into `data/model/model.tar.gz`, the file SageMaker loads:
 

@@ -121,18 +121,23 @@ def test_approves_and_saves(aws):
     assert re.fullmatch(r"scores/scored_date=\d{4}-\d\d-\d\d/[0-9a-f-]{36}\.json", key)
 
 
-def test_rule_sends_a_low_score_to_an_analyst(aws):
-    result = aws.handler({"transaction_id": "late"})["result"]
-    assert (result["decision"], result["model_decision"]) == ("refer", "approve")
-    assert result["rules_fired"] == ["large_late_night"]
-    assert result["reasons"][0]["source"] == "rule"
+def test_middle_score_goes_to_an_analyst(aws):
+    aws.score = 0.5
+    result = aws.handler({"transaction_id": "quiet"})["result"]
+    assert result["decision"] == result["model_decision"] == "refer"
+    assert [r["code"] for r in result["reasons"]] == ["amount"]  # what pushed it up
 
 
-def test_model_declines_alone(aws):
+def test_high_score_declines(aws):
     aws.score = 0.96
     result = aws.handler({"transaction_id": "quiet"})["result"]
-    assert result["decision"] == "decline" and result["rules_fired"] == []
-    assert [r["code"] for r in result["reasons"]] == ["amount"]  # what pushed it up
+    assert result["decision"] == result["model_decision"] == "decline"
+
+
+def test_only_the_score_decides(aws):
+    result = aws.handler({"transaction_id": "late"})["result"]  # large, late at night, low score
+    assert result["decision"] == "approve" and result["rules_fired"] == []
+    assert {r["source"] for r in result["reasons"]} == {"model"}
 
 
 def test_sends_every_feature_and_nothing_else(aws):
@@ -142,19 +147,21 @@ def test_sends_every_feature_and_nothing_else(aws):
     assert aws.sent[0]["is_online"] == 1.0
 
 
-@pytest.mark.parametrize(("transaction", "expected"), [("quiet", "approve"), ("late", "refer")])
-def test_rules_decide_alone_when_the_model_is_down(aws, caplog, transaction, expected):
+def test_goes_to_an_analyst_when_the_model_is_down(aws, caplog):
     aws.error = ClientError({"Error": {"Code": "ValidationError"}}, "InvokeEndpoint")
-    result = aws.handler({"transaction_id": transaction})["result"]
-    assert result["decision"] == expected
-    assert result["model_available"] is False and result["score"] is None
+    result = aws.handler({"transaction_id": "quiet"})["result"]
+    assert result["decision"] == "refer"
+    assert result["score"] is None and result["model_decision"] is None
+    assert result["model_available"] is False
+    assert [r["code"] for r in result["reasons"]] == ["model_unavailable"]
     assert "MODEL_UNAVAILABLE" in caplog.text
-    assert len(aws.saved) == 1
+    assert list(aws.saved.values()) == [result]
 
 
 def test_odd_score_counts_as_model_down(aws):
     aws.score = 7
-    assert aws.handler({"transaction_id": "quiet"})["result"]["model_available"] is False
+    result = aws.handler({"transaction_id": "quiet"})["result"]
+    assert result["model_available"] is False and result["decision"] == "refer"
 
 
 def test_nothing_private_or_secret_gets_out(aws):

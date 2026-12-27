@@ -1,17 +1,36 @@
 # FraudLens
 
-FraudLens is a card fraud analyzer designed for AWS. A custom-trained machine learning model scores how risky a transaction is. Then Claude explains the result and answers the fraud analyst's questions in plain English.
+FraudLens is a card fraud analyzer built on AWS. A machine learning model I trained scores how risky a transaction is and decides whether to approve it, decline it, or send it to an analyst. Claude then explains the decision and answers the analyst's questions in plain English, using lookups on the data.
 
-> **Status: in progress.** The fraud model is trained locally and deployed to a SageMaker serverless endpoint, where its scores match the local ones. The repo also has the design docs, diagrams, data prep job, tests, and CI. The scoring Lambda function and the Athena lookup tools are live on AWS. The chat function, which is Claude with those tools and Guardrails, is written and tested offline but isn't deployed yet. The rest of the AWS setup on this page is the plan.
+This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is synthetic.
 
-This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is simulated.
+<!-- SCREENSHOT 1, main image: a referred transaction with its score, reasons, and Claude's answer to "Why was this referred?"
+Save it as docs/screenshots/overview.png, then move the next line out of this comment.
+![The FraudLens page with a referred transaction on the left and Claude's explanation on the right](docs/screenshots/overview.png)
+-->
+
+## What's running
+
+As of December 26, 2026, in us-west-2:
+
+| Part | Status |
+|---|---|
+| Fraud model on a SageMaker serverless endpoint | Live. Trained on a Mac, not on SageMaker. |
+| Scoring Lambda function | Live |
+| Claude's lookup tools (MCP), running on Athena | Live |
+| Chat Lambda function, with Claude and Bedrock Guardrails | Live, running Claude Haiku 4.5 |
+| Web page with sign-in (CloudFront, Cognito, API Gateway) | Built and tested offline, not deployed yet |
+
+The endpoint gets deleted when it isn't in use, to keep costs down.
+
+**About the Claude model:** it's a setting, so changing it takes a redeploy and no code changes. The template defaults to Claude Opus 5.6, but AWS hasn't raised my account's usage limit for it yet, so the chat runs on Haiku 4.5.
 
 ## Who does what
 
 | | Job | Runs on |
 |---|---|---|
-| **Fraud model** | Scores each transaction from 0 to 1 for risk. Custom-trained on this project's data with XGBoost. | Amazon SageMaker |
-| **Claude** | Explains the result and answers follow-up questions. It doesn't score transactions. | Amazon Bedrock |
+| **Fraud model** | Scores each transaction from 0 to 1 for risk, and the score decides the result. Trained on this project's data with XGBoost. | Amazon SageMaker |
+| **Claude** | Explains the result and answers follow-up questions. It doesn't score transactions or change decisions. | Amazon Bedrock |
 | **Analyst** | Reviews the transaction, asks questions, and makes the call on anything referred for review. | Web browser |
 
 There are no fraud rules. The model's score alone decides the result:
@@ -20,7 +39,12 @@ There are no fraud rules. The model's score alone decides the result:
 - **Refer:** the score is in the middle, so an analyst reviews it.
 - **Approve:** the score is low.
 
-The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved.
+The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved. If the model is down, the transaction goes to an analyst.
+
+<!-- SCREENSHOT 2, a decision: a declined transaction with the score bar and the reasons.
+Save it as docs/screenshots/decision.png, then move the next line out of this comment.
+![A declined transaction, with its score, the cutoffs, and the reasons behind it](docs/screenshots/decision.png)
+-->
 
 ## Model results
 
@@ -36,22 +60,26 @@ These are from the test set: 416,181 transactions newer than anything the model 
 | Good transactions declined | 16 of 414,294 | 16 of 414,294 |
 | Transactions sent to an analyst | 0.13% | 0.12% |
 
-A few cards in Sparkov have nothing but fraud on them, which could flatter the results, so the second column leaves them out. The scores are high partly because Sparkov's fraud follows simple patterns. Real fraud would be much harder to catch. The [full report](results/model-results.md) covers the cutoffs, the tuning, and example reasons.
+A few cards in Sparkov have nothing but fraud on them, which could flatter the results, so the second column leaves them out. The scores are high partly because Sparkov's fraud follows simple patterns. Real fraud would be much harder to catch.
+
+I set two goals when I picked the cutoffs, and the test set narrowly missed one and clearly missed the other. Automatic declines were 98.9% fraud against a goal of 99%, and 90.8% of fraud was declined or sent to an analyst against a goal of 95%. I left the cutoffs alone, because tuning them to the test set would make the test meaningless. The [full report](results/model-results.md) covers the cutoffs, the tuning, and example reasons.
 
 ## Architecture
 
-![Planned AWS architecture: EC2 prepares the data, SageMaker trains the fraud model, S3 stores the data, and a serverless web app handles scoring and questions](docs/architecture.drawio.svg)
+![AWS architecture: EC2 prepares the data, SageMaker trains and hosts the fraud model, S3 stores the data, and a serverless web app handles scoring and questions](docs/architecture.drawio.svg)
 
-1. **Prepare.** A batch job on EC2 cleans the data, swaps card numbers for tokens using a KMS key, adds simulated IP addresses and devices, builds the model features, and saves everything to S3. EC2 is only used for this step.
-2. **Train.** SageMaker trains the fraud model on those features and hosts it on a serverless endpoint.
-3. **Score.** The analyst signs in through Cognito to a serverless web app, served by CloudFront, and pulls a transaction the model hasn't seen. A Lambda function calls the model, turns the score into a decision, and returns the result.
-4. **Investigate.** The analyst asks questions. A second Lambda function gives Claude a set of MCP tools, which look up the answers in S3 using Athena. Bedrock Guardrails check the questions and answers.
+The diagram shows the target design. Its note that nothing is deployed is out of date, and [What's running](#whats-running) has the current status.
 
-Everything runs in the us-west-2 region. To keep costs down, the SageMaker endpoint gets deleted after each run.
+1. **Prepare.** A batch job cleans the data, swaps card numbers for tokens, adds made-up IP addresses and devices, builds the model features, and splits the data by date. It's designed to run on EC2 with a KMS key for the tokens, and it also runs locally.
+2. **Train.** I trained the model on a Mac and deployed it to a SageMaker serverless endpoint. Training on SageMaker is part of the target design and isn't built.
+3. **Score.** A Lambda function takes a transaction the model hasn't seen, calls the endpoint, turns the score into a decision, saves it to S3, and returns it with the reasons.
+4. **Investigate.** A second Lambda function gives Claude a set of MCP tools, which look up answers in S3 using Athena. Bedrock Guardrails check the questions and answers.
+
+The web page puts steps 3 and 4 in front of the analyst. CloudFront serves it, Cognito handles sign-in, and API Gateway connects it to the Lambda functions. That part is ready to deploy.
 
 ### Two diagram versions
 
-There are two versions of the architecture diagram. Both are current and show the same design:
+There are two versions of the architecture diagram. Both show the same design:
 
 - [architecture.drawio.svg](docs/architecture.drawio.svg) (shown above) is the portfolio version, with the simulated demo data. The README and design doc use it.
 - [architecture-customer.drawio.svg](docs/architecture-customer.drawio.svg) is written as if for a real customer, using their own transaction history. The business and technical requirements use it.
@@ -64,13 +92,18 @@ If the design changes, update both.
 - What other transactions look like this one?
 - Who else has used this IP address or device?
 - Which home cities have the most fraud?
-- Is the model fair across age groups?
+- How much fraud was there in each age group?
 
-**Why MCP tools?** These questions are about rows in a table, and they need exact answers. Each tool runs a preset SQL query, so Claude works from real query results and doesn't write its own SQL. Each answer shows which queries ran. If the data can't answer a question, Claude says so and the question gets logged.
+<!-- SCREENSHOT 3, the chat: Claude's answer to a follow-up question, with "Lookups behind this answer" showing.
+Save it as docs/screenshots/chat.png, then move the next line out of this comment.
+![Claude answering a follow-up question, with the lookups it ran listed below the answer](docs/screenshots/chat.png)
+-->
+
+**Why MCP tools?** These questions are about rows in a table, and they need exact answers. Each tool runs a preset SQL query, so Claude works from real query results and doesn't write its own SQL. Each answer shows which queries ran. If the tools can't answer a question, Claude is told to say so and log it. Whether the model is fair to each age group is one of those, because that would take saved scores for far more transactions.
 
 ## Data
 
-The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-detection), a public set of simulated card transactions from 2019 and 2020 (CC0 license). It's split by date, so the model is always tested on transactions newer than the ones it learned from.
+The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-detection), a public set of synthetic card transactions from 2019 and 2020 (CC0 license). It's split by date, so the model is always tested on transactions newer than the ones it learned from.
 
 | Split | Dates | Rows | Purpose |
 |---|---|---|---|
@@ -81,17 +114,23 @@ The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-d
 
 What to keep in mind:
 
-- **Simulated data doesn't predict real fraud.** The results show how the approach works on this dataset, not how it would do at a real card issuer.
+- **Synthetic data doesn't predict real fraud.** The results show how the approach works on this dataset, not how it would do at a real card issuer.
 - **The IP addresses and devices are made up.** Sparkov doesn't have them, so this project adds them for the analyst's questions. The model doesn't use them.
-- **The demo has extra fraud on purpose.** It uses about 200 transactions, and about half are fraud. Metrics come only from the test set, which keeps its natural fraud rate of about 0.5%.
+- **The demo mix is made up too.** It's 200 transactions I picked: 100 fraud, 60 normal, and 40 that are legitimate but unusual. Real traffic has nowhere near that much fraud. Metrics come only from the test set, which keeps the dataset's own fraud rate of about 0.5%.
 
 ## Security and responsible AI
 
-- **Card numbers:** full card numbers stay in the EC2 prepare step. Everything after that uses tokens.
-- **Age and gender:** used only for group totals, such as checking the model for fairness. They're never used to score a transaction or judge one person. The model also leaves out ZIP code and city.
+- **Card numbers:** full card numbers stay in the prepare step. Everything after that uses tokens.
+- **Age and gender:** used only for group totals, such as how much fraud each age group had. They're never used to score a transaction or judge one person. The model also leaves out ZIP code and city.
 - **Customer details:** analysts can see a customer's name and home city. The app gives Claude a customer ID instead of the name. Street address and job are dropped during data prep.
 - **Bedrock Guardrails:** block full card numbers, CVVs, and PINs in the chat, along with questions that ask Claude to judge someone by age, gender, or other protected traits.
+- **Access:** each Lambda function has its own IAM role, and there are no AWS keys in the code. Only the small function behind the page's reveal button can read the true labels for the demo.
 - **PCI:** designed to align with PCI DSS v4.0.1. It hasn't been assessed.
+
+<!-- SCREENSHOT 4, a guardrail: a blocked question, such as one that asks Claude to judge the customer by gender, and the reply.
+Save it as docs/screenshots/guardrail.png, then move the next line out of this comment.
+![Guardrails blocking a question that asks Claude to judge a customer by gender](docs/screenshots/guardrail.png)
+-->
 
 ## Business process
 
@@ -99,7 +138,7 @@ The [to-be process](docs/bpmn/to-be.svg) shows where scoring and the AI assistan
 
 ## Run it locally
 
-For now, this gets you the data prep job, the model, and the tests. You'll need [uv](https://docs.astral.sh/uv/), and only the endpoint check at the end calls AWS.
+This gets you the data prep job, the model, the lookup tools, a sample version of the page, and the tests. You'll need [uv](https://docs.astral.sh/uv/). Only the endpoint check calls AWS.
 
 ```bash
 uv sync --extra dev
@@ -159,7 +198,7 @@ To see the analyst page, open it in a browser. On a Mac:
 open web/index.html
 ```
 
-This copy runs on made-up sample cases and says so on screen. The deployed page uses the real model and Claude instead.
+This copy runs on made-up sample cases and says so on screen. Once the page is deployed, it uses the real model and Claude instead.
 
 To run the checks:
 
@@ -168,27 +207,26 @@ uv run ruff check
 uv run pytest
 ```
 
-To deploy the functions on AWS, follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md) then the [chat Lambda steps](docs/deploy-chat-lambda.md), then the [web app steps](docs/deploy-web-app.md).
+To deploy the functions on AWS, follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md), then the [chat Lambda steps](docs/deploy-chat-lambda.md), then the [web app steps](docs/deploy-web-app.md).
 
-## Still to come
+## Progress
 
 By December 31, 2026:
 
-- [ ] Data preparation job
+- [x] Data preparation job (runs locally)
 - [x] Trained model and test results
 - [x] Model on a SageMaker endpoint
 - [x] Scoring Lambda function
 - [x] Claude's lookup tools, running on Athena
-- [ ] Chat Lambda function with Guardrails (written, not deployed)
-- [ ] Model training on SageMaker (it was trained locally)
-- [ ] Web app with sign-in, connected to scoring and chat (written, not deployed)
+- [x] Chat Lambda function with Guardrails
+- [ ] Web app with sign-in, connected to scoring and chat (built, not deployed)
 - [ ] Screenshots and a demo video
 
 First week of January 2027:
 
 - [ ] Write-up comparing a small model with Claude
 
-In the design for production, but not planned here: a live transaction feed, a real-time model endpoint, and EventBridge alerts.
+In the design for production, but not planned here: model training on SageMaker, a live transaction feed, a real-time model endpoint, and EventBridge alerts.
 
 ## Docs
 
@@ -200,7 +238,7 @@ Written as they would be for a customer:
 About this project:
 
 - [Design doc](docs/DESIGN.md)
-- [Portfolio project requirements](docs/portfolio-project-requirements.md) (draft): data, budget, demo, and timeline
+- [Portfolio project requirements](docs/portfolio-project-requirements.md) (draft): data, demo, and timeline
 
 ## License
 

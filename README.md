@@ -2,7 +2,7 @@
 
 FraudLens is a card fraud analyzer designed for AWS. A custom-trained machine learning model scores how risky a transaction is. Then Claude explains the result and answers the fraud analyst's questions in plain English.
 
-> **Status: in progress.** The fraud model is trained locally and deployed to a SageMaker serverless endpoint, where its scores match the local ones. The repo also has the design docs, diagrams, data prep job, tests, and CI. The other AWS parts of this page describe the plan.
+> **Status: in progress.** The fraud model is trained locally and deployed to a SageMaker serverless endpoint, where its scores match the local ones. The repo also has the design docs, diagrams, data prep job, tests, and CI. The scoring Lambda function is written and tested locally, but isn't deployed yet. The other AWS parts of this page describe the plan.
 
 This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is simulated.
 
@@ -153,6 +153,8 @@ uv run ruff check
 uv run pytest
 ```
 
+To deploy the function that scores transactions on AWS, follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md).
+
 ## Still to come
 
 By December 31, 2026:
@@ -160,6 +162,7 @@ By December 31, 2026:
 - [ ] Data preparation job
 - [x] Trained model and test results
 - [x] Model on a SageMaker endpoint
+- [ ] Scoring Lambda function (written, not deployed)
 - [ ] Model training on SageMaker (it was trained locally)
 - [ ] Web app with scoring, chat, and Guardrails
 - [ ] Screenshots and a demo video

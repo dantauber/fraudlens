@@ -17,6 +17,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     prep = commands.add_parser("prep", help="prepare the raw data for training and the demo")
     prep.add_argument("--raw-dir", type=Path, help="folder with the raw Sparkov files")
     prep.add_argument("--out-dir", type=Path, help="where to write the prepared tables")
+    package_lambda = commands.add_parser("package-lambda", help="pack the scoring Lambda function")
+    package_lambda.add_argument("--model-dir", type=Path, default=Path("data/model"))
     train = commands.add_parser("train", help="train the fraud model and pick the cutoffs")
     evaluate = commands.add_parser("evaluate", help="score the test set and write the report")
     package = commands.add_parser("package", help="pack the model for SageMaker")
@@ -40,6 +42,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "prep":
         return _prep(args)
+    if args.command == "package-lambda":
+        return _package_lambda(args)
     if args.command == "train":
         return _train(args)
     if args.command == "evaluate":
@@ -68,6 +72,17 @@ def _prep(args: argparse.Namespace) -> int:
         rate = split["fraud"] / split["rows"] if split["rows"] else 0
         print(f"{name:<11}{split['rows']:>10,} rows  {split['fraud']:>6,} fraud  {rate:.2%}")
     print("demo queue ", ", ".join(f"{n} {kind}" for kind, n in manifest["demo_queue"].items()))
+    return 0
+
+
+def _package_lambda(args: argparse.Namespace) -> int:
+    from fraudlens.scoring.package import package_lambda
+
+    try:
+        package = package_lambda(args.model_dir)
+    except FileNotFoundError as error:
+        return _missing(error, "fraudlens train")
+    print(f"Saved to {package} ({package.stat().st_size / 1e3:.0f} KB)")
     return 0
 
 

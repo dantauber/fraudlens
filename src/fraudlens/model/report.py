@@ -55,7 +55,7 @@ They were picked on the validation set, before the test set was scored, to meet 
 - At least {DECLINE_PRECISION:.0%} of automatic declines are fraud.
 - At least {CATCH_TARGET:.0%} of fraud is declined or sent to an analyst.
 
-The rules aren't built yet, so these decisions come from the model score alone.
+These decisions come from the model score alone.
 
 {_results_table({"Validation": validation, "Test": whole})}
 

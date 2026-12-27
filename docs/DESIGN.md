@@ -51,9 +51,9 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 **Why the scores are so high.** I checked for leakage first. Features only use earlier transactions, and there are tests for that. IDs, IP addresses, and devices never reach the model. The likely reason is that Sparkov's fraud follows simple patterns: a model that sees only the amount, hour, and purchase type gets a validation PR-AUC of 0.84, and adding the rest, mostly customer history, brings it to 0.97. Real fraud would be much harder.
 
-**If the model is down,** the transaction goes to an analyst with a "model unavailable" reason, so nothing is approved without a score. The function also logs an error.
-
 **Every result comes with reasons.** Rules name themselves. For the model, SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
+
+**If the model is down,** the transaction goes to an analyst with a "model unavailable" reason, so nothing is approved without a score. The function also logs an error.
 
 **Where SHAP runs:** inside the SageMaker endpoint. The endpoint's default response has only the prediction, so a short [inference script](../src/fraudlens/model/inference.py) also returns the SHAP values. XGBoost can calculate them itself, so there's no extra service, and both numbers come from the same model in one call.
 

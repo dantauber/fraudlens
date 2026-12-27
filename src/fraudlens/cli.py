@@ -27,9 +27,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     package = commands.add_parser("package", help="pack the model for SageMaker")
     check = commands.add_parser("check-endpoint", help="compare SageMaker with the local model")
     check.add_argument("--endpoint-name", default="fraudlens-scoring")
-    for command in (train, evaluate, check):
+    explain = commands.add_parser("explain", help="show why the model scored a transaction")
+    explain.add_argument("transaction_id", nargs="?", help="leave it out to get a random one")
+    explain.add_argument(
+        "--split",
+        choices=("train", "validation", "test", "demo"),
+        default="validation",
+        help="where a random one comes from",
+    )
+    explain.add_argument("--all", action="store_true", help="list every feature")
+    for command in (train, evaluate, check, explain):
         command.add_argument("--prepared-dir", type=Path, default=Path("data/prepared"))
-    for command in (train, evaluate, package, check):
+    for command in (train, evaluate, package, check, explain):
         command.add_argument("--model-dir", type=Path, default=Path("data/model"))
     evaluate.add_argument("--report", type=Path, default=Path("results/model-results.md"))
     args = parser.parse_args(argv)
@@ -48,6 +57,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _package(args)
     if args.command == "check-endpoint":
         return _check_endpoint(args)
+    if args.command == "explain":
+        return _explain(args)
     parser.print_help()
     return 0
 
@@ -148,6 +159,21 @@ def _check_endpoint(args: argparse.Namespace) -> int:
     print(f"Decisions that changed {result.decisions_changed}")
     print("The endpoint matches the local model." if result.matches else "They don't match.")
     return 0 if result.matches else 1
+
+
+def _explain(args: argparse.Namespace) -> int:
+    from fraudlens.model.explain import NotFoundError, explain, random_id, to_text
+
+    try:
+        transaction_id = args.transaction_id or random_id(args.prepared_dir, args.split)
+        result = explain(transaction_id, args.prepared_dir, args.model_dir)
+    except NotFoundError as error:
+        print(error, file=sys.stderr)
+        return 1
+    except FileNotFoundError as error:
+        return _missing(error, "fraudlens prep, then fraudlens train")
+    print(to_text(result, show_all=args.all))
+    return 0
 
 
 def _missing(error: FileNotFoundError, command: str) -> int:

@@ -19,6 +19,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     prep.add_argument("--out-dir", type=Path, help="where to write the prepared tables")
     package_lambda = commands.add_parser("package-lambda", help="pack the scoring Lambda function")
     package_lambda.add_argument("--model-dir", type=Path, default=Path("data/model"))
+    package_chat = commands.add_parser("package-chat-lambda", help="pack the chat Lambda function")
+    package_chat.add_argument("--out-dir", type=Path, default=Path("data/chat"))
+    check_chat = commands.add_parser(
+        "check-chat", help="ask the deployed chat function test questions (costs money)"
+    )
+    check_chat.add_argument("transaction_id", help="one that has a saved score")
+    check_chat.add_argument("--function-name", default="fraudlens-chat")
     train = commands.add_parser("train", help="train the fraud model and pick the cutoffs")
     evaluate = commands.add_parser("evaluate", help="score the test set and write the report")
     package = commands.add_parser("package", help="pack the model for SageMaker")
@@ -44,6 +51,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _prep(args)
     if args.command == "package-lambda":
         return _package_lambda(args)
+    if args.command == "package-chat-lambda":
+        return _package_chat_lambda(args)
+    if args.command == "check-chat":
+        return _check_chat(args)
     if args.command == "train":
         return _train(args)
     if args.command == "evaluate":
@@ -84,6 +95,26 @@ def _package_lambda(args: argparse.Namespace) -> int:
         return _missing(error, "fraudlens train")
     print(f"Saved to {package} ({package.stat().st_size / 1e3:.0f} KB)")
     return 0
+
+
+def _package_chat_lambda(args: argparse.Namespace) -> int:
+    from fraudlens.chat.package import package_chat_lambda
+
+    package = package_chat_lambda(args.out_dir)
+    print(f"Saved to {package} ({package.stat().st_size / 1e6:.1f} MB)")
+    return 0
+
+
+def _check_chat(args: argparse.Namespace) -> int:
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    from fraudlens.chat.check import lambda_call, run_check
+
+    try:
+        return 1 if run_check(lambda_call(args.function_name), args.transaction_id) else 0
+    except (BotoCoreError, ClientError) as error:
+        print(f"The AWS call failed: {error}", file=sys.stderr)
+        return 1
 
 
 def _train(args: argparse.Namespace) -> int:

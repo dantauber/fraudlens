@@ -12,7 +12,7 @@
 - **EC2 (Ubuntu): the batch data prep step only.** Install with `uv sync --all-extras`. Credentials come from the attached IAM instance role.
 - **SageMaker: model training and the serverless endpoint.** Delete the endpoint after each run.
 - **CloudFront, Cognito, and API Gateway: the front of the web app.** CloudFront serves the page from S3, Cognito handles login, and API Gateway routes requests to Lambda.
-- **Lambda: the web app backend.** Scoring runs the rules and calls the SageMaker endpoint. Chat calls Claude on Bedrock with Guardrails and runs the MCP tools, which query Athena. Credentials come from each function's IAM role.
+- **Lambda: the web app backend.** Scoring calls the SageMaker endpoint, and the model's score alone decides the result. There are no fraud rules. Chat calls Claude on Bedrock with Guardrails and runs the MCP tools, which query Athena. Credentials come from each function's IAM role.
 - Everything on AWS runs in us-west-2.
 - No AWS access keys on EC2, in Lambda, or in the repo.
 - CI runs on Ubuntu with the dev extra only and has no AWS credentials.

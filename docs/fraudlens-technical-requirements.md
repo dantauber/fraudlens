@@ -21,7 +21,7 @@ Everything below describes the POV unless it says "production".
 
 1. **Prepare.** A batch job on EC2 cleans the historical transactions, swaps card numbers for tokens, builds features, splits the data by date, and saves it to S3.
 2. **Train.** SageMaker trains the fraud model and hosts it on an endpoint.
-3. **Score.** A Lambda function runs the rules, calls the model, and returns approve, decline, or refer.
+3. **Score.** A Lambda function calls the model, turns the score into a decision, and returns approve, decline, or refer.
 4. **Investigate.** A second Lambda function gives Claude MCP tools that look up answers in S3 using Athena. Bedrock Guardrails check the questions and answers.
 
 All services run in the us-west-2 (Oregon) region. The business process is in the [as-is](bpmn/as-is.svg) and [to-be](bpmn/to-be.svg) diagrams.
@@ -33,7 +33,7 @@ All services run in the us-west-2 (Oregon) region. The business process is in th
 | Transactions | Held-back historical transactions, pulled by the analyst | Core banking real-time feed, through a REST scoring API |
 | Model hosting | SageMaker serverless endpoint, deleted after each run | SageMaker real-time endpoint, to avoid cold starts |
 | Alerts | Shown in the web app | EventBridge also routes decline and alert events |
-| Existing rules engine | Not connected | FraudLens runs alongside it, starting in shadow mode |
+| Existing rules engine | Not connected | Compared with the model in shadow mode. After that, the model makes the decisions. |
 
 ## Components
 
@@ -50,24 +50,19 @@ A batch job on EC2 (Ubuntu), run when needed. This is the only thing EC2 is used
 
 TODO: Final feature list.
 
-### Rules
-
-Rules run alongside the model in the scoring Lambda function.
-
-TODO: List of rules, and what each one does to the result.
-
 ### Decision logic
+
+The model's score alone decides the result.
 
 | Result | When |
 |---|---|
-| Decline | The model score is very high, or a rule calls for it. The model can decline on its own. |
+| Decline | The score is very high. The model can decline on its own. |
 | Refer | The score is in the middle, so it goes to an analyst. |
-| Approve | The score is low and no rule objects. |
+| Approve | The score is low. |
 
-Every flag and decline carries a reason code:
+If the model is unavailable, the transaction is referred to an analyst with a "model unavailable" reason, and the error is logged.
 
-- **Model:** SHAP shows which features pushed the score up. The top few are turned into plain-language reasons for the analyst.
-- **Rules:** each rule reports its own name.
+Every flag and decline carries a reason code. SHAP shows which features pushed the score up, and the top few are turned into plain-language reasons for the analyst.
 
 SHAP runs inside the SageMaker endpoint. A short custom inference script returns the score along with the SHAP values, which XGBoost calculates itself. The scoring Lambda function turns the top few into reasons and saves them with the score.
 
@@ -121,7 +116,7 @@ TODO: Tool names, inputs, and outputs.
 ## Data flow
 
 1. The analyst signs in and pulls a held-back transaction, one the model hasn't seen before.
-2. The scoring Lambda function runs the rules and gets a score from the model.
+2. The scoring Lambda function gets a score from the model and turns it into a decision.
 3. The analyst sees approve, decline, or refer with the reasons, and the score is saved to the score history.
 4. The analyst asks questions. Claude calls the MCP tools and answers from the rows that come back.
 

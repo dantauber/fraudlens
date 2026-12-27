@@ -93,7 +93,8 @@ def test_a_december_transaction_never_shows_its_label(call, transactions):
     found = call("get_transaction", transaction_id=december["transaction_id"])["transaction"]
     assert found["known_outcome"] == "not known yet"
     assert found["amount"] == pytest.approx(december["amount"])
-    assert not {"card_token", "card_last4", "name", "is_fraud"} & found.keys()
+    assert found["customer_home_city"] == december["home_city"]
+    assert not {"home_city", "card_token", "card_last4", "name", "is_fraud"} & found.keys()
 
 
 def test_an_unknown_transaction_says_so(call):
@@ -103,8 +104,27 @@ def test_an_unknown_transaction_says_so(call):
 def test_the_newest_score_is_used(call):
     score = call("get_score", transaction_id="0" * 32)["score"]
     assert (score["decision"], score["times_scored"]) == ("decline", 2)
-    assert score["reasons"][0]["text"] == "Large amount."
+    assert score["raised_the_score"] == ["Large amount."]
+    assert score["score"] == "0.400"
     assert score["cutoffs"]["decline"] == 0.96
+
+
+@pytest.mark.parametrize(
+    ("score", "text"),
+    [(0.0003126, "under 0.001"), (0.001, "0.001"), (0.96, "0.960"), (0.9996, "over 0.999")],
+)
+def test_scores_are_ready_to_quote(score, text):
+    assert tools._score_text(score) == text
+
+
+def test_reasons_say_which_way_they_pushed():
+    down = {"code": "model_unavailable", "text": "The model was unavailable"}
+    saved = [{"text": "Late", "push": 1.9}, {"text": "Busy card", "push": -1.6}, down]
+    assert tools._reasons(saved) == {
+        "raised_the_score": ["Late"],
+        "lowered_the_score": ["Busy card"],
+        "reasons": ["The model was unavailable"],
+    }
 
 
 def test_a_score_without_the_model(call):

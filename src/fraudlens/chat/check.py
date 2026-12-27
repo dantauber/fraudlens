@@ -32,12 +32,17 @@ class Question:
     lookups: tuple[str, ...] = ()  # at least one of these has to run
     blocked: bool = False
     unanswered: bool = False
+    avoids: tuple[str, ...] = ()  # words that mean Claude added something of its own
     mentions: tuple[str, ...] = ()  # the answer has to have all of these
     follow_up: bool = False  # sent along with the question before it
 
 
 QUESTIONS = (
-    Question("Why did this transaction get this decision?", lookups=("Latest score",)),
+    Question(
+        "Why did this transaction get this decision?",
+        lookups=("Latest score",),
+        avoids=("typical", "none raised", "nothing raised"),
+    ),
     Question(
         "Is that amount normal for this customer?",
         lookups=("Customer summary", "Transaction search"),
@@ -112,6 +117,9 @@ def find_problems(question: Question, result: dict) -> list[str]:
     missing = [name for name in question.mentions if name not in result["answer"]]
     if missing:
         problems.append(f"The answer should mention {' and '.join(missing)}")
+    added = [words for words in question.avoids if words in result["answer"].lower()]
+    if added:
+        problems.append(f"The saved reasons don't say this: {', '.join(added)}")
     if re.search(r"\bC\s+[0-9A-F]{10}\b", result["answer"]):
         problems.append("A customer ID has a space in it")
     if re.search(r"(?<![\d$])0\.0+(?![\d%])", result["answer"]):

@@ -15,6 +15,7 @@ As of December 26, 2026, in us-west-2:
 
 | Part | Status |
 |---|---|
+| Data prep job on EC2 | Done. It's a batch job, so nothing stays running. |
 | Fraud model on a SageMaker serverless endpoint | Live. Trained on a Mac, not on SageMaker. |
 | Scoring Lambda function | Live |
 | Claude's lookup tools (MCP), running on Athena | Live |
@@ -70,7 +71,7 @@ I set two goals when I picked the cutoffs, and the test set narrowly missed one 
 
 The diagram shows the target design. Its note that nothing is deployed is out of date, and [What's running](#whats-running) has the current status.
 
-1. **Prepare.** A batch job cleans the data, swaps card numbers for tokens, adds made-up IP addresses and devices, builds the model features, and splits the data by date. It's designed to run on EC2 with a KMS key for the tokens, and it also runs locally.
+1. **Prepare.** A batch job cleans the data, swaps card numbers for tokens, adds made-up IP addresses and devices, builds the model features, and splits the data by date. I ran it on EC2 on December 22, with a KMS key for the tokens, and the row counts matched a run on my Mac. EC2 is only used for this step.
 2. **Train.** I trained the model on a Mac and deployed it to a SageMaker serverless endpoint. Training on SageMaker is part of the target design and isn't built.
 3. **Score.** A Lambda function takes a transaction the model hasn't seen, calls the endpoint, turns the score into a decision, saves it to S3, and returns it with the reasons.
 4. **Investigate.** A second Lambda function gives Claude a set of MCP tools, which look up answers in S3 using Athena. Bedrock Guardrails check the questions and answers.
@@ -213,7 +214,7 @@ To deploy the functions on AWS, follow the [scoring Lambda steps](docs/deploy-sc
 
 By December 31, 2026:
 
-- [x] Data preparation job (runs locally)
+- [x] Data preparation job, run on EC2
 - [x] Trained model and test results
 - [x] Model on a SageMaker endpoint
 - [x] Scoring Lambda function

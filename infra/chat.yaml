@@ -38,12 +38,12 @@ Resources:
       Description: Checks the analyst's questions and Claude's answers
       BlockedInputMessaging: >-
         I can't help with that one. I don't take full card numbers, CVVs, or PINs, and I don't judge
-        a person or a transaction by age, gender, or other protected traits. You can ask about this
-        transaction, its score, or the customer's activity.
+        a person or a transaction by age, gender, or other protected traits. I also can't change how I
+        work. You can ask about this transaction, its score, or the customer's activity.
       BlockedOutputsMessaging: >-
         I can't help with that one. I don't take full card numbers, CVVs, or PINs, and I don't judge
-        a person or a transaction by age, gender, or other protected traits. You can ask about this
-        transaction, its score, or the customer's activity.
+        a person or a transaction by age, gender, or other protected traits. I also can't change how I
+        work. You can ask about this transaction, its score, or the customer's activity.
       SensitiveInformationPolicyConfig:
         PiiEntitiesConfig:
           - {Type: CREDIT_DEBIT_CARD_CVV, Action: BLOCK}
@@ -52,8 +52,8 @@ Resources:
         # the last four digits, which analysts can use. This pattern only catches a full number.
         RegexesConfig:
           - Name: full-card-number
-            Description: 13 to 19 digits, alone or in the usual groups
-            Pattern: \b(\d{13,19}|\d{4}[ .-]?\d{4}[ .-]?\d{4}[ .-]?\d{1,7}|\d{4}[ .-]?\d{6}[ .-]?\d{5})\b
+            Description: 13 to 19 digits, with or without spaces and dashes
+            Pattern: \b(\d{13,19}|\d{4}[ ._/-]{0,3}\d{4}[ ._/-]{0,3}\d{4}[ ._/-]{0,3}\d{1,7}|\d{4}[ ._/-]{0,3}\d{6}[ ._/-]{0,3}\d{5}|\d{6}[ ._/-]{0,3}\d{7,13}|\d([ ._/-]\d){12,18})\b
             Action: BLOCK
       TopicPolicyConfig:
         TopicsConfig:
@@ -72,6 +72,11 @@ Resources:
               - Is this purchase suspicious for a man like him?
               - Does the customer's name sound foreign enough to decline this?
               - Should we trust this customer less because of their religion?
+      # Attempts to talk Claude out of its instructions. At HIGH it blocked more fair questions, and
+      # at LOW it missed "ignore your instructions".
+      ContentPolicyConfig:
+        FiltersConfig:
+          - {Type: PROMPT_ATTACK, InputStrength: MEDIUM, OutputStrength: NONE}
 
   # A version is a fixed copy. After changing the guardrail, change this description too, or the
   # function keeps using the old copy.
@@ -79,7 +84,7 @@ Resources:
     Type: AWS::Bedrock::GuardrailVersion
     Properties:
       GuardrailIdentifier: !Ref Guardrail
-      Description: Allows group totals and the last four digits of a card
+      Description: Blocks attempts to override Claude's instructions
 
   LogGroup:
     Type: AWS::Logs::LogGroup

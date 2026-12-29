@@ -212,6 +212,7 @@ def _matches(response: dict) -> list[str]:
     found = []
     for assessment in response.get("assessments", []):
         found += [t["name"] for t in assessment.get("topicPolicy", {}).get("topics", [])]
+        found += [f["type"] for f in assessment.get("contentPolicy", {}).get("filters", [])]
         private = assessment.get("sensitiveInformationPolicy", {})
         found += [e["type"] for e in private.get("piiEntities", [])]
         found += [r["name"] for r in private.get("regexes", [])]

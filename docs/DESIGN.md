@@ -86,7 +86,9 @@ The chat function checks the question before it's saved or sent to Claude, and c
 
 Card numbers, CVVs, and PINs are blocked in both questions and answers. The protected traits topic only checks questions, because in the first live test it blocked Claude's answer to whether the model is fair across age groups. That means the guardrail won't catch Claude bringing up a trait on its own. Its instructions forbid that, and its tools never show one person's age or gender.
 
-A later live test showed the guardrail was too strict. It blocked fraud totals by age group, and questions with a card's last four digits. The topic now describes judging one customer by a stereotype, and only its examples name traits. Card numbers are caught by a pattern for 13 to 19 digits instead of AWS's own card number filter, which can't tell a full number from the last four. The tradeoff is that a card number written another way, such as in words, could get through. A few fair questions about groups, such as whether men or women have more fraud, may still be blocked.
+A later live test showed the guardrail was too strict. It blocked fraud totals by age group, and questions with a card's last four digits. The topic now describes judging one customer by a stereotype, and only its examples name traits. Card numbers are caught by a pattern for 13 to 19 digits instead of AWS's own card number filter, which can't tell a full number from the last four. The tradeoff is that a card number written another way, such as in words or split across two messages, could get through. It wouldn't find anything, because no tool can look up a card number. A few fair questions about groups, such as whether men or women have more fraud, may still be blocked.
+
+A prompt attack filter blocks attempts to override Claude's instructions, such as "ignore your instructions." In testing, nothing private came out without it, but Claude changed the subject instead of saying no. The filter doesn't catch every attempt, so what the tools can return is still the main protection.
 
 **Slow answers.** A question that takes several lookups can outlast one web request, so asking and answering are separate. The function saves the question, answers it in a second run in the background, and the page checks back until it's ready. If Claude isn't done after 85 seconds, the page says the answer failed instead of waiting forever.
 
@@ -130,5 +132,5 @@ A later live test showed the guardrail was too strict. It blocked fraud totals b
 ## 9. Still open
 
 - **The final tool list.** It needs to cover the questions in section 5.
-- **How good the answers are.** A set of 20 questions checks the live chat, including eight that Guardrails should block. It only catches clear failures, so someone still has to read the answers.
+- **How good the answers are.** A set of 30 questions checks the live chat. Guardrails should block 15 of them, and Claude should turn down one more. It only catches clear failures, so someone still has to read the answers.
 - **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.

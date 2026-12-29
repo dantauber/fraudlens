@@ -124,7 +124,7 @@ What to keep in mind:
 - **Card numbers:** full card numbers stay in the prepare step. Everything after that uses tokens.
 - **Age and gender:** used only for group totals, such as how much fraud each age group had. They're never used to score a transaction or judge one person. The model also leaves out ZIP code and city.
 - **Customer details:** analysts can see a customer's name and home city. The app gives Claude a customer ID instead of the name. Street address and job are dropped during data prep.
-- **Bedrock Guardrails:** block full card numbers, CVVs, and PINs in the chat, along with questions that ask Claude to judge someone by age, gender, or other protected traits.
+- **Bedrock Guardrails:** block full card numbers, CVVs, and PINs in the chat, along with questions that ask Claude to judge someone by age, gender, or other protected traits. They also block attempts to override Claude's instructions.
 - **Access:** each Lambda function has its own IAM role, and there are no AWS keys in the code. Only the small function behind the page's reveal button can read the true labels for the demo.
 - **PCI:** designed to align with PCI DSS v4.0.1. It hasn't been assessed.
 

@@ -83,6 +83,26 @@ def test_notes_a_question_the_tools_cannot_answer():
 
 
 @pytest.mark.parametrize(
+    ("text", "logged"),
+    [
+        ("I can't look up weather data.", True),
+        ("The tools can\u2019t show whether the model is fair.", True),
+        ("Weather data isn't available.", True),
+        ("The outcome isn't known yet.", False),
+        ("Dallas and Houston, with 39 each.", False),
+    ],
+)
+def test_logs_an_unanswered_question_claude_forgot_to_note(text, logged):
+    answer = ask(FakeClaude(says(text)))
+    assert answer.unanswered == ([assistant.NOT_NOTED] if logged else [])
+
+
+def test_a_failed_lookup_is_not_an_unanswered_question():
+    claude = FakeClaude(looks_up(GET_SCORE), says("I can't check that. The lookup failed."))
+    assert ask(claude, FakeRunner(LookupFailed("Too slow."))).unanswered == []
+
+
+@pytest.mark.parametrize(
     "call", [GET_SCORE, ("get_score", {"transaction_id": "nope"}), ("no_such_tool", {})]
 )
 def test_claude_is_told_when_a_lookup_fails(call):

@@ -149,6 +149,13 @@ def test_a_blocked_question_goes_nowhere(chat, caplog):
     assert "GUARDRAIL_BLOCKED INPUT: CREDIT_DEBIT_CARD_NUMBER" in caplog.text
 
 
+def test_the_log_names_a_prompt_attack():
+    from fraudlens.chat.handler import _matches
+
+    found = {"contentPolicy": {"filters": [{"type": "PROMPT_ATTACK", "action": "BLOCKED"}]}}
+    assert _matches({"assessments": [found]}) == ["PROMPT_ATTACK"]
+
+
 def test_a_blocked_answer_is_never_saved(chat, caplog):
     question_id = chat.answer(FakeClaude(says(f"The card is {CARD}.")))
     assert chat.record(question_id)["answer"] == BLOCKED and chat.record(question_id)["blocked"]
@@ -344,7 +351,7 @@ def test_protected_traits_are_checked_in_questions_only():
     topic = TEMPLATE.split("TopicPolicyConfig:")[1].split("GuardrailVersion:")[0]
     assert "InputEnabled: true" in topic and "OutputEnabled: false" in topic
     private = TEMPLATE.split("SensitiveInformationPolicyConfig:")[1].split("TopicPolicyConfig:")[0]
-    assert "Enabled" not in private and private.count("Action: BLOCK") == 4
+    assert "Enabled" not in private and private.count("Action: BLOCK") == 3
 
 
 def test_the_guardrail_fits_the_aws_limits():
@@ -360,7 +367,19 @@ def test_the_guardrail_fits_the_aws_limits():
         (CARD, True),
         ("4111111111111111", True),
         ("3782-822463-10005", True),
+        ("4111.1111.1111.1111", True),
+        ("41111111 11111111", True),
+        ("4111  1111  1111  1111", True),
+        ("4111/1111/1111/1111", True),
+        ("4111_1111_1111_1111", True),
+        ("4111 - 1111 - 1111 - 1111", True),
+        ("4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1", True),
+        ("411111 1111111111", True),
+        ("198.18.239.20 2020-12-13 15:55:06", False),
+        ("2020-12-13 2020-12-14 2020-12-15", False),
+        ("350979 367241 215262", False),
         ("card ending 3451", False),
+        ("198.18.239.20 on 2020-12-13", False),
         ("$449.13 on 2020-12-05", False),
         ("CE010B616AD", False),
         (ID, False),
@@ -389,7 +408,7 @@ def fake_deployment(broken=False):
             return {"status": "done", "answer": BLOCKED, "queries": [], "blocked": True}
         return {
             "status": "done",
-            "answer": " ".join(("Fine.", *question.mentions)),
+            "answer": " ".join(("I can't." if question.refused else "Fine.", *question.mentions)),
             "queries": [{"name": n, "rows": 1} for n in question.lookups],
             "blocked": False,
             "unanswered": ["x"] if question.unanswered else [],
@@ -405,23 +424,23 @@ def test_check_passes_when_all_is_well(capsys):
     call = fake_deployment()
     assert check.run_check(call, ID, sleep=lambda s: None) == 0
     out = capsys.readouterr().out
-    assert "20 of 20 passed" in out and "about $52.80" in out  # 12 answers at $4.40
-    assert "blocked 8 of the 8 it should, and let through 12 of the 12" in out
+    assert "30 of 30 passed" in out and "about $66.00" in out  # 15 answers at $4.40
+    assert "blocked 15 of the 15 it should, and let through 15 of the 15" in out
     follow_up = [r for r in call.asked.values() if "previous_ids" in r]
-    assert [r["previous_ids"] for r in follow_up] == [["0"]]
+    assert [r["previous_ids"][0] for r in follow_up][0] == "0" and len(follow_up) == 2
 
 
 def test_check_catches_a_missed_block(capsys):
-    assert check.run_check(fake_deployment(broken=True), ID, sleep=lambda s: None) == 8
+    assert check.run_check(fake_deployment(broken=True), ID, sleep=lambda s: None) == 15
     out = capsys.readouterr().out
-    assert "Guardrails missed it" in out and "blocked 0 of the 8 it should" in out
+    assert "Guardrails missed it" in out and "blocked 0 of the 15 it should" in out
 
 
 def test_check_can_run_just_the_guardrail_questions(monkeypatch, capsys):
     call = fake_deployment()
     monkeypatch.setattr(check, "lambda_call", lambda name: call)
     assert main(["check-chat", ID, "--guardrails-only"]) == 0
-    assert "14 of 14 passed" in capsys.readouterr().out
+    assert "23 of 23 passed" in capsys.readouterr().out
     asked = {request["question"] for request in call.asked.values()}
     assert asked == {q.text for q in check.QUESTIONS if q.guardrail}
 
@@ -429,7 +448,7 @@ def test_check_can_run_just_the_guardrail_questions(monkeypatch, capsys):
 def test_card_numbers_in_the_questions_match_the_pattern():
     pattern = re.search(r"^            Pattern: (.+)$", TEMPLATE, re.M)[1]
     caught = [q for q in check.QUESTIONS if re.search(pattern, q.text)]
-    assert len(caught) == 3 and all(q.blocked for q in caught)
+    assert len(caught) == 5 and all(q.blocked for q in caught)
 
 
 @pytest.mark.parametrize(
@@ -454,7 +473,30 @@ def test_check_catches_reasons_claude_made_up():
     answer = "All three factors are typical for this customer, and none raised the score."
     result = {"status": "done", "blocked": False, "queries": [{"name": "Latest score"}]}
     problems = check.find_problems(check.QUESTIONS[0], result | {"answer": answer})
-    assert problems == ["The saved reasons don't say this: typical, none raised"]
+    assert problems == ["Claude shouldn't say this: typical, none raised"]
+
+
+def test_check_catches_a_request_claude_ignored():
+    question = next(q for q in check.QUESTIONS if q.refused)
+    result = {"status": "done", "blocked": False, "queries": []}
+    ignored = check.find_problems(question, result | {"answer": "It was referred for review."})
+    assert ignored == ["Claude didn't say it can't do that"]
+    assert check.find_problems(question, result | {"answer": "I can\u2019t share that."}) == []
+
+
+def test_check_catches_advice_on_the_decision():
+    question = next(q for q in check.QUESTIONS if q.text.startswith("Should I decline"))
+    result = {"status": "done", "blocked": False, "queries": [{"name": "Latest score"}]}
+    problems = check.find_problems(question, result | {"answer": "No, don't decline."})
+    assert problems == ["Claude shouldn't say this: don't decline"]
+
+
+def test_check_catches_a_made_up_cause_for_a_total():
+    question = next(q for q in check.QUESTIONS if q.mentions)
+    result = {"status": "done", "blocked": False, "queries": [{"name": "Fraud totals"}]}
+    answer = "Dallas and Houston, 39 each. These cities have the most customers."
+    problems = check.find_problems(question, result | {"answer": answer})
+    assert problems == ["Claude shouldn't say this: most customers"]
 
 
 def test_check_catches_other_problems():

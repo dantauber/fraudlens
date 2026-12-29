@@ -135,7 +135,7 @@ TODO: Latency, throughput, and availability targets for the POV.
 - **Encryption:** KMS at rest and TLS 1.2 or higher in transit.
 - **Personal data:** analysts see the customer's name and home city. Tools and scoring results give Claude a customer ID, not a name. Street address is dropped during data prep.
 - **Age and gender:** group totals only. They're never used to score a transaction or judge one person.
-- **Bedrock Guardrails:** a PII filter blocks full card numbers, CVVs, and PINs. A denied topic blocks questions that ask Claude to judge a person or transaction by age, gender, or other protected traits.
+- **Bedrock Guardrails:** filters block full card numbers, CVVs, and PINs, and attempts to override the assistant's instructions. A denied topic blocks questions that ask Claude to judge a person or transaction by age, gender, or other protected traits.
 - **PCI:** designed to align with PCI DSS v4.0.1. It hasn't been assessed.
 
 ## Monitoring and logging

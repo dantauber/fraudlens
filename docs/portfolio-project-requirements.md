@@ -2,7 +2,7 @@
 
 Purpose: how FraudLens gets built and demoed as a portfolio project. This covers what only applies because it's a portfolio project, such as the simulated data, budget, demo, and deadlines.
 
-> Status: draft. The data prep job and the fraud model are written and run locally. The model is deployed to a SageMaker serverless endpoint, and the scoring Lambda function and Athena lookup tools are live. The chat Lambda function is written but not deployed. TODO marks what's still open.
+> Status: draft. The data prep job ran on EC2, and the fraud model was trained on a Mac. The model is deployed to a SageMaker serverless endpoint. The scoring and chat Lambda functions, the Athena lookup tools, and the web app are live. TODO marks what's still open.
 
 The [business requirements](fraudlens-business-requirements.md) and [technical requirements](fraudlens-technical-requirements.md) are written the way they'd be for a real customer.
 

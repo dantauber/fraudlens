@@ -11,7 +11,7 @@ Save it as docs/screenshots/overview.png, then move the next line out of this co
 
 ## What's running
 
-As of December 26, 2026, in us-west-2:
+As of December 28, 2026, in us-west-2:
 
 | Part | Status |
 |---|---|
@@ -20,7 +20,7 @@ As of December 26, 2026, in us-west-2:
 | Scoring Lambda function | Live |
 | Claude's lookup tools (MCP), running on Athena | Live |
 | Chat Lambda function, with Claude and Bedrock Guardrails | Live, running Claude Haiku 4.5 |
-| Web page with sign-in (CloudFront, Cognito, API Gateway) | Built and tested offline, not deployed yet |
+| Web page with sign-in (CloudFront, Cognito, API Gateway) | Live. Only analysts I add can sign in. |
 
 The endpoint gets deleted when it isn't in use, to keep costs down.
 
@@ -76,7 +76,7 @@ The diagram shows the target design. Its note that nothing is deployed is out of
 3. **Score.** A Lambda function takes a transaction the model hasn't seen, calls the endpoint, turns the score into a decision, saves it to S3, and returns it with the reasons.
 4. **Investigate.** A second Lambda function gives Claude a set of MCP tools, which look up answers in S3 using Athena. Bedrock Guardrails check the questions and answers.
 
-The web page puts steps 3 and 4 in front of the analyst. CloudFront serves it, Cognito handles sign-in, and API Gateway connects it to the Lambda functions. That part is ready to deploy.
+The web page puts steps 3 and 4 in front of the analyst. CloudFront serves it, Cognito handles sign-in, and API Gateway connects it to the Lambda functions.
 
 ### Two diagram versions
 
@@ -199,7 +199,7 @@ To see the analyst page, open it in a browser. On a Mac:
 open web/index.html
 ```
 
-This copy runs on made-up sample cases and says so on screen. Once the page is deployed, it uses the real model and Claude instead.
+This copy runs on made-up sample cases and says so on screen. The deployed page uses the real model and Claude instead.
 
 To run the checks:
 
@@ -220,7 +220,7 @@ By December 31, 2026:
 - [x] Scoring Lambda function
 - [x] Claude's lookup tools, running on Athena
 - [x] Chat Lambda function with Guardrails
-- [ ] Web app with sign-in, connected to scoring and chat (built, not deployed)
+- [x] Web app with sign-in, connected to scoring and chat
 - [ ] Screenshots and a demo video
 
 First week of January 2027:

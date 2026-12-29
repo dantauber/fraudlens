@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 26, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring Lambda function and the Athena lookup tools are also live. The chat function is live too, and the web app is ready to deploy. The model's numbers are in the [results report](../results/model-results.md).
+> Status: design, December 28, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring and chat Lambda functions, the Athena lookup tools, and the web app are also live. The model's numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 

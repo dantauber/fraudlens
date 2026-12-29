@@ -10,12 +10,14 @@ Check:  {"action": "check", "question_id": "..."}
         returns {"status": "running" | "done" | "failed"}, and when it's done, the answer and the
         lookups behind it
 Answer: {"action": "answer", "question_id": "..."} is only for the function to call itself.
+Wake:   {"action": "wake"} gets the function ready, so the first answer doesn't wait for it to load.
+        It calls itself with "load", because asking and answering run in two copies.
 
 previous_ids is optional. It holds earlier questions about the same transaction, oldest first, so
 Claude can follow a conversation. Their text comes from S3 and not from the browser.
 
 The web page reaches this through API Gateway: POST /api/questions asks, and
-GET /api/questions/{question_id} checks.
+GET /api/questions/{question_id} checks. {"wake": true} in place of a question wakes it.
 
 Guardrails checks the question before anything is saved or sent to Claude, and checks the answer
 before anyone sees it. A blocked question is never stored, since it could hold a card number.
@@ -55,14 +57,35 @@ def handler(event: dict, context: object = None) -> dict:
         return check(event)
     if action == "answer":
         return answer(event)
+    if action == "wake":
+        return wake()
+    if action == "load":
+        return load_libraries()
     return {"error": 'The action has to be "ask" or "check".'}
 
 
 def from_web(event: dict) -> dict:
     """The route picks the action, so the page can't start an "answer" run itself."""
     if event["routeKey"].startswith("POST "):
-        return read_body(event) | {"action": "ask"}
+        body = read_body(event)
+        return {"action": "wake"} if body.get("wake") is True else body | {"action": "ask"}
     return {"action": "check", "question_id": event["pathParameters"]["question_id"]}
+
+
+def wake() -> dict:
+    _start({"action": "load"})
+    load_libraries()
+    return {"awake": True}
+
+
+def load_libraries() -> dict:
+    """The slow part of a first answer. Nothing here calls Claude or Athena."""
+    from fraudlens.chat import assistant  # noqa: F401
+
+    _runner()
+    claude_client()
+    _bedrock()
+    return {}
 
 
 def ask(event: dict) -> dict:
@@ -92,12 +115,17 @@ def ask(event: dict) -> dict:
     record |= {"status": "running", "question": question}
     record["previous_ids"] = previous_ids[-MAX_PREVIOUS:]
     save(record)
+    _start({"action": "answer", "question_id": record["question_id"]})
+    return {"question_id": record["question_id"]}
+
+
+def _start(event: dict) -> None:
+    """Run this function again in the background."""
     _lambda().invoke(
         FunctionName=os.environ["AWS_LAMBDA_FUNCTION_NAME"],
         InvocationType="Event",
-        Payload=json.dumps({"action": "answer", "question_id": record["question_id"]}),
+        Payload=json.dumps(event),
     )
-    return {"question_id": record["question_id"]}
 
 
 def check(event: dict) -> dict:
@@ -139,6 +167,7 @@ def answer(event: dict) -> dict:
             "finished_at": _now().isoformat(),
             "answer": blocked or reply.text,
             "queries": reply.queries,
+            "messages": [] if blocked else reply.messages,
             "blocked": bool(blocked),
             "declined": reply.declined,
             "unanswered": reply.unanswered,
@@ -153,19 +182,18 @@ def answer(event: dict) -> dict:
 async def _ask_claude(record: dict):
     # Slow to import, and "ask" and "check" don't need them.
     from fraudlens.chat.assistant import answer_question
-    from fraudlens.lookup.runner import AthenaRunner
 
-    runner = AthenaRunner.from_env()
-    runner.timeout = 20
+    history, known_queries = load_history(record)
     async with asyncio.timeout(ANSWER_SECONDS):
         async with claude_client() as claude:
             return await answer_question(
                 claude,
-                runner,
+                _runner(),
                 model=os.environ["FRAUDLENS_MODEL_ID"],
                 transaction_id=record["transaction_id"],
                 question=record["question"],
-                history=load_history(record),
+                history=history,
+                known_queries=known_queries,
                 effort=os.environ.get("CLAUDE_EFFORT") or "medium",
             )
 
@@ -179,15 +207,17 @@ def claude_client():
     return client(aws_region=os.environ["AWS_REGION"], timeout=60)
 
 
-def load_history(record: dict) -> list[tuple[str, str]]:
-    history = []
+def load_history(record: dict) -> tuple[list[dict], list[dict]]:
+    """The messages from earlier questions, and the lookups that ran before Claude was called."""
+    messages, known_queries = [], []
     for question_id in record["previous_ids"]:
         earlier = load(question_id)
         if earlier is None or earlier["transaction_id"] != record["transaction_id"]:
             continue
         if earlier["status"] == "done" and not earlier["blocked"] and not earlier["declined"]:
-            history.append((earlier["question"], earlier["answer"]))
-    return history
+            messages += earlier.get("messages", [])
+            known_queries = [q for q in earlier["queries"] if q.get("first")] or known_queries
+    return messages, known_queries
 
 
 def check_guardrail(source: str, text: str) -> str | None:
@@ -266,3 +296,13 @@ def _lambda():
 @cache
 def _bedrock():
     return boto3.client("bedrock-runtime")
+
+
+@cache
+def _runner():
+    """Kept between questions, so each one doesn't have to connect to Athena again."""
+    from fraudlens.lookup.runner import AthenaRunner
+
+    runner = AthenaRunner.from_env()
+    runner.timeout = 20
+    return runner

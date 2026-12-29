@@ -68,6 +68,8 @@ def handler(event: dict, context: object = None) -> dict:
     if is_web_request(event):
         event = read_body(event)
     queue = load_queue()
+    if event.get("wake") is True:
+        return wake(queue)
     transaction_id = event.get("transaction_id")
     if transaction_id is None:
         if event.get("pick") != "random":
@@ -85,9 +87,19 @@ def handler(event: dict, context: object = None) -> dict:
     return {"transaction": transaction, "result": result}
 
 
+def wake(queue: dict[str, dict]) -> dict:
+    """Start the model with a throwaway request, so the first real score is quick. Saves nothing."""
+    load_names()
+    return {"awake": call_model(model_inputs(next(iter(queue.values())))) is not None}
+
+
+def model_inputs(row: dict) -> dict[str, float | None]:
+    return {name: None if _blank(row[name]) else float(row[name]) for name in FEATURES}
+
+
 def score_transaction(row: dict, cutoffs: Cutoffs) -> dict:
     # A blank is None in the request to the endpoint and NaN for the reasons.
-    sent = {name: None if _blank(row[name]) else float(row[name]) for name in FEATURES}
+    sent = model_inputs(row)
     features = {name: math.nan if value is None else value for name, value in sent.items()}
 
     prediction = call_model(sent)

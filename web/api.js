@@ -1,4 +1,4 @@
-// Everything the page asks the backend for. app.js only knows these four functions, so if a
+// Everything the page asks the backend for. app.js only knows these five functions, so if a
 // response changes, this is the file to change.
 //
 //   score(pick)                           -> { transaction, result }
@@ -6,6 +6,7 @@
 //   checkQuestion(id)                     -> { status: "running" | "done" | "failed",
 //                                              answer, queries }
 //   reveal(transactionId)                 -> { is_fraud }
+//   wake()                                -> nothing. It starts everything up ahead of time
 //
 // The routes are in infra/web.yaml. The true label only ever comes from reveal(), so the page can't
 // show or leak it early.
@@ -37,7 +38,13 @@
 
   // API Gateway gives up after 30 seconds, but the model can take longer than that to wake up. It
   // keeps waking up in the meantime, so trying again works.
+  const choose = (pick) => request("GET", `/demo-picks/${pick}`);
+
+  let modelAwake = null; // done when the model is up, or when waking it didn't work
+
   async function requestScore(body) {
+    // A request sent while the model is waking up can start a second copy and wait even longer.
+    await modelAwake;
     for (let triesLeft = 2; ; triesLeft -= 1) {
       try {
         return await request("POST", "/score", body);
@@ -50,12 +57,20 @@
 
   const live = {
     isSample: false,
-    pollMs: 1500,
+    pollMs: 500,
+    // AWS shuts these down when nobody's using them, and the model can take 20 seconds to start. If
+    // this fails, nothing is lost. The first real request just takes longer.
+    wake() {
+      const ignore = (error) => console.warn("Couldn't wake it up early", error);
+      modelAwake = request("POST", "/score", { wake: true }).catch(ignore);
+      request("POST", "/questions", { wake: true }).catch(ignore);
+      choose("fraud").catch(ignore);
+    },
     // The scoring function can't see which cases are fraud or tricky, and it shouldn't. So for those
     // picks, the function that holds the answers chooses a transaction, and scoring only gets its ID.
     async score(pick) {
       if (pick === "random") return requestScore({ pick });
-      const { transaction_id } = await request("GET", `/demo-picks/${pick}`);
+      const { transaction_id } = await choose(pick);
       return requestScore({ transaction_id });
     },
     ask: (transactionId, question, previousIds) =>
@@ -103,6 +118,7 @@
   const sample = {
     isSample: true,
     pollMs: 500,
+    wake() {},
     async score(pick) {
       await Promise.all([load("sample-data.js"), wait(600)]);
       const { transaction, result } = nextCase(pick);

@@ -211,3 +211,11 @@ def test_the_web_page_gets_the_same_response(aws):
     event = {"requestContext": {}, "body": json.dumps({"transaction_id": "quiet"})}
     assert aws.handler(event)["transaction"]["transaction_id"] == "quiet"
     assert "error" in aws.handler({"requestContext": {}, "body": "nonsense"})
+
+
+def test_waking_the_model_saves_nothing(aws):
+    route = {"requestContext": {}, "body": '{"wake": true}'}
+    assert aws.handler(route) == {"awake": True}
+    assert len(aws.sent) == 1 and not aws.saved
+    aws.error = ClientError({"Error": {"Code": "ModelError"}}, "InvokeEndpoint")
+    assert aws.handler(route) == {"awake": False}

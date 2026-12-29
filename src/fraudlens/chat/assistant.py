@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import time
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
@@ -24,6 +25,9 @@ MAX_TOKENS = 8000  # covers Claude's thinking as well as the answer
 MAX_ROUNDS = 6  # calls to Claude for one question
 LOOKUP_SECONDS = 50  # after this, Claude has to answer with what it has
 
+# Most questions need these two, so they run before Claude is called. That saves a trip to Claude.
+FIRST_LOOKUPS = ("get_transaction", "get_score")
+
 SYSTEM = """You help a card fraud analyst understand one transaction at a time. The analyst has it \
 open on their screen, and its ID is at the start of the conversation. "This transaction" means \
 that one.
@@ -37,6 +41,11 @@ decision that was made. You can't score a transaction, change a decision, or blo
 How to answer:
 - Look things up before you state them. Every fact about a transaction, a customer, or a total has \
 to come from a tool result in this conversation. Don't fill gaps with general knowledge.
+- get_transaction and get_score have usually been called for this transaction already. If so, use \
+those results and don't call them again.
+- A new question usually needs a new lookup, even late in a conversation. Never give a number that \
+isn't in a tool result, and never write out what a tool might return.
+- If they don't give a filter, such as a state or a time period, cover everything. Don't ask first.
 - To explain a decision, use get_score and give its saved reasons. Don't add reasons of your own, \
 or comments the reasons don't make, such as calling something typical. The reasons show what moved \
 the score, not proof of fraud.
@@ -97,6 +106,15 @@ SAYS_IT_CANT = re.compile(
     re.IGNORECASE,
 )
 NOT_NOTED = "something Claude didn't name"
+NOTHING_SAID = "Please answer the question."
+NOT_LOOKED_UP = (
+    "Some numbers in that answer aren't in any tool result, so the analyst hasn't seen it. Call "
+    "the right tool, then answer the question again using only what it returns."
+)
+NOT_BACKED_UP = (
+    "Claude's answer had numbers that didn't come from a lookup, so it isn't shown. Try asking it "
+    "another way."
+)
 DECLINED = "Claude declined to answer that one. Try asking it another way."
 
 
@@ -109,6 +127,7 @@ class Answer:
     text: str = ""
     queries: list[dict] = field(default_factory=list)  # the lookups that ran, for the analyst
     unanswered: list[str] = field(default_factory=list)
+    messages: list[dict] = field(default_factory=list)  # this turn, lookups included, to replay
     failed_lookups: int = 0
     declined: bool = False
     usage: dict[str, int] = field(default_factory=dict)
@@ -121,32 +140,44 @@ async def answer_question(
     model: str,
     transaction_id: str,
     question: str,
-    history: Sequence[tuple[str, str]] = (),
+    history: Sequence[dict] = (),
+    known_queries: Sequence[dict] = (),
+    look_up_first: bool = True,
     effort: str = "medium",
     clock: Callable[[], float] = time.monotonic,
 ) -> Answer:
-    """History is the earlier questions and answers about the same transaction, oldest first."""
+    """History is the messages from earlier questions about the same transaction, oldest first.
+
+    They include the lookups. With only the questions and answers, Claude saw itself stating numbers
+    without looking anything up, and started making them up. known_queries is what was looked up
+    first in that history, if it was, and then it isn't looked up again.
+    """
     answer = Answer()
     stop_lookups_at = clock() + LOOKUP_SECONDS
-    messages = _conversation(transaction_id, question, history)
+    asked = {"role": "user", "content": [{"type": "text", "text": question}]}
+    turn = [asked]  # goes in the history for the next question
     async with Client(build_server(runner)) as tools:
+        if known_queries:
+            answer.queries += known_queries
+        elif look_up_first:
+            turn += await _look_up_first(tools, transaction_id, answer)
+        first_queries = len(answer.queries)
         # The tools and system prompt never change, so Bedrock can cache them between calls.
-        system = [
-            {
-                "type": "text",
-                "text": SYSTEM + (tools.instructions or ""),
-                "cache_control": {"type": "ephemeral"},
-            }
-        ]
+        instructions = SYSTEM + (tools.instructions or "")
+        system = [{"type": "text", "text": instructions, "cache_control": {"type": "ephemeral"}}]
         definitions = [
             {"name": t.name, "description": t.description, "input_schema": t.input_schema}
             for t in (await tools.list_tools()).tools
         ] + [NOTE_UNANSWERED]
 
+        extra: list[dict] = []  # only for this request, such as asking Claude to try again
+        tried_again = False
         for number in range(1, MAX_ROUNDS + 1):
             last = number == MAX_ROUNDS or clock() >= stop_lookups_at
             if last and number > 1:
-                messages[-1]["content"].append({"type": "text", "text": OUT_OF_LOOKUPS})
+                extra = _add_text(extra, OUT_OF_LOOKUPS)
+            messages = _conversation(transaction_id, [*history, *turn], extra)
+            started = time.monotonic()
             response = await claude.messages.create(
                 model=model,
                 max_tokens=MAX_TOKENS,
@@ -156,25 +187,74 @@ async def answer_question(
                 messages=messages,
                 **_model_settings(model, effort),
             )
+            log.info("Claude call %d took %.1f seconds", number, time.monotonic() - started)
             _add_usage(answer.usage, response.usage)
-            if response.stop_reason != "tool_use":
+            if response.stop_reason == "tool_use":
+                # Claude's turn goes back exactly as it came, thinking included, or Bedrock rejects
+                # it.
+                turn.append({"role": "assistant", "content": response.content})
+                calls = [block for block in response.content if block.type == "tool_use"]
+                results = await asyncio.gather(*(_run_tool(tools, call, answer) for call in calls))
+                turn.append({"role": "user", "content": list(results)})
+                extra = []
+                continue
+
+            answer.text = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
+            if response.stop_reason != "end_turn":
                 break
-            # Claude's turn goes back exactly as it came, thinking included, or Bedrock rejects it.
-            messages.append({"role": "assistant", "content": response.content})
-            calls = [block for block in response.content if block.type == "tool_use"]
-            results = await asyncio.gather(*(_run_tool(tools, call, answer) for call in calls))
-            messages.append({"role": "user", "content": list(results)})
+            looked_up = len(answer.queries) > first_queries
+            made_up = _has_made_up_numbers(answer.text, instructions, [*history, *turn], looked_up)
+            if (answer.text and not made_up) or tried_again or last:
+                break
+            tried_again = True
+            if made_up:
+                log.warning("NOT_LOOKED_UP: Claude gave numbers with no lookup behind them")
+                extra = [
+                    {"role": "assistant", "content": response.content},
+                    {"role": "user", "content": [{"type": "text", "text": NOT_LOOKED_UP}]},
+                ]
+            else:
+                extra = _add_text([], NOTHING_SAID)
 
     if response.stop_reason == "refusal":
         answer.text, answer.declined = DECLINED, True
         return answer
-    answer.text = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
     if response.stop_reason != "end_turn" or not answer.text:
         raise AnswerFailed(f"Claude stopped with {response.stop_reason} and no full answer")
+    if made_up:
+        log.warning("NOT_BACKED_UP: the second try had made-up numbers too, so it isn't shown")
+        answer.text, answer.declined = NOT_BACKED_UP, True
+        return answer
     if not answer.unanswered and not answer.failed_lookups:
         if SAYS_IT_CANT.search(answer.text.replace("\u2019", "'")):
             answer.unanswered.append(NOT_NOTED)
+    turn.append({"role": "assistant", "content": [{"type": "text", "text": answer.text}]})
+    answer.messages = [_plain(message) for message in turn]
     return answer
+
+
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _has_made_up_numbers(
+    text: str, instructions: str, messages: Sequence[dict], looked_up: bool
+) -> bool:
+    """Whether several numbers in the answer aren't in anything Claude was given.
+
+    One or two can be fair, since Claude works out percentages and differences. It gets more room
+    when it did look something up.
+    """
+    given = instructions + json.dumps([_plain(message) for message in messages])
+    known = {float(n.replace(",", "")) for n in NUMBER.findall(given)}
+    missing = set()
+    for found in NUMBER.findall(text):
+        value = float(found.replace(",", ""))
+        if value <= 31 and "." not in found:
+            continue  # list numbers, days, hours, and small counts
+        places = len(found.partition(".")[2])
+        if not any(round(n, places) == value for n in known):
+            missing.add(value)
+    return len(missing) >= (5 if looked_up else 2)
 
 
 def _model_settings(model: str, effort: str) -> dict:
@@ -184,17 +264,61 @@ def _model_settings(model: str, effort: str) -> dict:
     return {"output_config": {"effort": effort}}
 
 
-def _conversation(
-    transaction_id: str, question: str, history: Sequence[tuple[str, str]]
-) -> list[dict]:
-    messages = []
-    for asked, answered in history:
-        messages.append({"role": "user", "content": [{"type": "text", "text": asked}]})
-        messages.append({"role": "assistant", "content": [{"type": "text", "text": answered}]})
-    messages.append({"role": "user", "content": [{"type": "text", "text": question}]})
+def _conversation(transaction_id: str, messages: list[dict], extra: list[dict]) -> list[dict]:
+    """What to send. The transaction ID goes at the very start."""
+    first, *rest = messages
     opening = {"type": "text", "text": f"Transaction on the analyst's screen: {transaction_id}"}
-    messages[0]["content"].insert(0, opening)
-    return messages
+    sent = [first | {"content": [opening, *first["content"]]}, *rest]
+    if extra and extra[0]["role"] == "user":  # two user messages can't be in a row
+        sent[-1] = sent[-1] | {"content": [*sent[-1]["content"], *extra[0]["content"]]}
+        extra = extra[1:]
+    return sent + extra
+
+
+def _add_text(extra: list[dict], text: str) -> list[dict]:
+    part = {"type": "text", "text": text}
+    if not extra:
+        return [{"role": "user", "content": [part]}]
+    return [*extra[:-1], extra[-1] | {"content": [*extra[-1]["content"], part]}]
+
+
+def _plain(message: dict) -> dict:
+    """A copy that can be saved as JSON. Claude only needs its thinking back within one question."""
+    parts = [p if isinstance(p, dict) else p.model_dump(mode="json") for p in message["content"]]
+    kept = {
+        "text": ("type", "text"),
+        "tool_use": ("type", "id", "name", "input"),
+        "tool_result": ("type", "tool_use_id", "content", "is_error"),
+    }
+    return {
+        "role": message["role"],
+        "content": [
+            {name: p[name] for name in kept[p["type"]] if name in p}
+            for p in parts
+            if p["type"] in kept
+        ],
+    }
+
+
+async def _look_up_first(tools: Client, transaction_id: str, answer: Answer) -> list[dict]:
+    """The lookups most questions need, written as if Claude had asked for them.
+
+    If either one fails, both are left to Claude.
+    """
+    inputs = {"transaction_id": transaction_id}
+    results = await asyncio.gather(*(tools.call_tool(name, inputs) for name in FIRST_LOOKUPS))
+    if any(result.is_error for result in results):
+        log.warning("The first lookups failed, so they're left to Claude")
+        return []
+    calls, replies = [], []
+    for name, result in zip(FIRST_LOOKUPS, results, strict=True):
+        text, query = _read_result(result, inputs)
+        # Unique, because the same ones can be in the history from more than one question.
+        call_id = f"toolu_{uuid.uuid4().hex}"
+        calls.append({"type": "tool_use", "id": call_id, "name": name, "input": inputs})
+        replies.append({"type": "tool_result", "tool_use_id": call_id, "content": text})
+        answer.queries.append(query | {"first": True})
+    return [{"role": "assistant", "content": calls}, {"role": "user", "content": replies}]
 
 
 async def _run_tool(tools: Client, call, answer: Answer) -> dict:
@@ -203,16 +327,21 @@ async def _run_tool(tools: Client, call, answer: Answer) -> dict:
         answer.unanswered.append(str(call.input.get("missing", ""))[:200])
         return reply | {"content": "Noted."}
     result = await tools.call_tool(call.name, call.input)
-    text = "\n".join(part.text for part in result.content if part.type == "text")
     if result.is_error:
+        text = "\n".join(part.text for part in result.content if part.type == "text")
         log.warning("Lookup %s failed", call.name)
         answer.failed_lookups += 1
         return reply | {"content": text, "is_error": True}
-    data = result.structured_content or json.loads(text)
-    answer.queries.append(
-        {"name": _title(data["query"]), "rows": _count_rows(data), "inputs": call.input}
-    )
+    text, query = _read_result(result, call.input)
+    answer.queries.append(query)
     return reply | {"content": text}
+
+
+def _read_result(result, inputs: dict) -> tuple[str, dict]:
+    """The text for Claude, and what to show the analyst about the lookup."""
+    text = "\n".join(part.text for part in result.content if part.type == "text")
+    data = result.structured_content or json.loads(text)
+    return text, {"name": _title(data["query"]), "rows": _count_rows(data), "inputs": inputs}
 
 
 def _title(query_name: str) -> str:

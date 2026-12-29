@@ -215,7 +215,8 @@ Resources:
       Role: !GetAtt Role.Arn
       # "aws cloudformation package" uploads this file and puts its S3 address here.
       Code: ../data/chat/chat-lambda.zip
-      MemorySize: 1024
+      # It only uses about 250 MB. More memory also means more CPU, so it loads and answers faster.
+      MemorySize: 2048
       Timeout: 120
       Environment:
         Variables:

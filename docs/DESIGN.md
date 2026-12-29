@@ -12,7 +12,7 @@ FraudLens scores each transaction with a custom-trained model and sends only the
 
 ## 2. How it works
 
-![Planned AWS architecture: EC2 prepares the data, SageMaker trains and hosts the fraud model, S3 stores the data, and a serverless web app handles scoring and questions](architecture.drawio.svg)
+![AWS architecture: EC2 prepares the data, SageMaker trains and hosts the fraud model, S3 stores the data, and a serverless web app handles scoring and questions](architecture.drawio.svg)
 
 Everything runs in us-west-2.
 

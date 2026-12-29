@@ -60,7 +60,7 @@ EndDate = Annotated[dt.date, Field(description="Last day to include. Data ends 2
 Result = dict[str, object]
 
 
-# Only the strongest reasons on one side are saved, so the other side has to be spelled out.
+# Only the strongest reasons are saved, so Claude has to be told there may be others.
 REASONS_NOTE = (
     "Give the reasons as written. They're only the main ones behind this decision, so other "
     "things may have pushed the score the other way. They don't say what's typical for the "

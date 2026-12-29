@@ -112,7 +112,8 @@ def test_approves_and_saves(aws):
     result = response["result"]
     assert result["decision"] == result["model_decision"] == "approve"
     assert result["score"] == 0.05 and result["model_available"] is True
-    assert [r["code"] for r in result["reasons"]] == ["time"]  # what kept the score down
+    # What kept the score down, then what pushed it up.
+    assert [(r["code"], r["push"]) for r in result["reasons"]] == [("time", -1.0), ("amount", 2.0)]
     assert response["transaction"]["customer_name"] == "Pat Example"
     assert response["transaction"]["transacted_at"] == "2020-12-05T14:03:00"
 

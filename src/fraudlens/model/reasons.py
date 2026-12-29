@@ -130,12 +130,13 @@ GROUPS: dict[str, tuple[Callable[[Values], str], tuple[str, ...]]] = {
 
 
 def top_reasons(
-    features: Values, shap: Values, count: int = 3, raised: bool = True
+    features: Values, shap: Values, count: int = 3, raised: bool = True, least: float = 0
 ) -> list[dict[str, str | float]]:
     """The biggest reasons for one transaction, strongest first.
 
     raised=True gives what pushed the score up, for a refer or decline. raised=False gives what
-    kept it down, for an approval. There can be fewer than count.
+    kept it down, for an approval. A push has to be bigger than least to make the list, so there can
+    be fewer than count.
     """
     sign = 1 if raised else -1
     pushes = {
@@ -145,5 +146,5 @@ def top_reasons(
     return [
         {"code": name, "text": GROUPS[name][0](features), "push": sign * pushes[name]}
         for name in strongest
-        if pushes[name] > 0
+        if pushes[name] > least
     ]

@@ -130,7 +130,7 @@ The proof of value (POV) builds a working slice of the solution and scores held-
 | **POV** | **Production only (design)** |
 |----|----|
 | Serverless web app on Amazon CloudFront, Amazon Cognito (login), Amazon API Gateway, and AWS Lambda runs scoring and analyst questions; Amazon EC2 (Ubuntu) with an IAM instance role is used only for batch data prep | Serverless REST scoring API connected to the core banking real-time feed |
-| XGBoost model on Amazon SageMaker serverless inference, torn down after runs | SageMaker real-time endpoint to meet the p99 latency target |
+| XGBoost model on Amazon SageMaker serverless inference | SageMaker real-time endpoint to meet the p99 latency target |
 | Amazon Athena SQL queries over the S3 data lake (AWS Glue Data Catalog) | Amazon EventBridge routing for decline and alert events |
 | Amazon Bedrock (Claude Haiku 4.5) analyst assistant using MCP tools, with Bedrock Guardrails | Same assistant design on Claude Opus, scaled for all analysts |
 
@@ -144,7 +144,7 @@ The proof of value (POV) builds a working slice of the solution and scores held-
 |----|----|----|
 | Compute | **Amazon EC2 (Ubuntu), IAM instance role** | POV: Batch data prep only. Scoring and model calls run on Lambda. No access keys. All services run in us-west-2. |
 | Front end / API | **Amazon CloudFront, Amazon Cognito, Amazon API Gateway, AWS Lambda** | POV: Serverless web app where analysts score a transaction and ask questions. CloudFront serves the web page and Cognito handles login. Production: Serverless REST scoring API with JSON schema validation, connected to the core banking feed. |
-| AI / ML | **Amazon Bedrock (Claude), Amazon SageMaker (XGBoost; serverless inference in POV, real-time endpoint in production)** | POV: XGBoost model on SageMaker serverless inference, torn down after runs. The model's score alone decides approve, decline, or refer; score cutoffs are set from validation data. SHAP turns each model score into its top reasons. Claude explains the result and answers analyst questions, but doesn't score transactions. The assistant runs on Claude Haiku 4.5. Production: SageMaker real-time endpoint, and Claude Opus for the assistant. |
+| AI / ML | **Amazon Bedrock (Claude), Amazon SageMaker (XGBoost; serverless inference in POV, real-time endpoint in production)** | POV: XGBoost model on SageMaker serverless inference. The model's score alone decides approve, decline, or refer; score cutoffs are set from validation data. SHAP turns each model score into its top reasons. Claude explains the result and answers analyst questions, but doesn't score transactions. The assistant runs on Claude Haiku 4.5. Production: SageMaker real-time endpoint, and Claude Opus for the assistant. |
 | Data | **Amazon S3, AWS Glue Data Catalog, Amazon Athena** | POV: S3 data lake for transactions and fraud score history, queried with SQL on demand. Pay per query, no servers. Street address is dropped during data prep. |
 | Integration | **MCP server, Amazon EventBridge** | POV: MCP tools run preset Athena SQL queries for the AI assistant. Production: EventBridge routes decline and alert events. |
 | Security | **IAM (least privilege), AWS KMS, AWS CloudTrail** | POV and Production: PAN tokenized at ingestion (KMS HMAC); only BIN + last 4 stored. Encryption at rest and in transit. Shared responsibility model. Production only: KMS keys for encryption at rest, and a CloudTrail trail as the long-term audit trail. |

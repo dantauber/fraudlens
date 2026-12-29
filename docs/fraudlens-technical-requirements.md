@@ -32,7 +32,7 @@ All services run in the us-west-2 (Oregon) region. The business process is in th
 |---|---|---|
 | Transactions | Held-back historical transactions, pulled by the analyst | Core banking real-time feed, through a REST scoring API |
 | Model training | Run by hand outside AWS, then uploaded to S3 | SageMaker training job |
-| Model hosting | SageMaker serverless endpoint, deleted after each run | SageMaker real-time endpoint, to avoid cold starts |
+| Model hosting | SageMaker serverless endpoint | SageMaker real-time endpoint, to avoid cold starts |
 | Claude model | Claude Haiku 4.5 | Claude Opus. Opus 5.6 requires data retention for abuse review, so Northwind's privacy and compliance teams would need to approve that first. |
 | Encryption and audit | S3's standard encryption, HTTPS, and CloudTrail's default 90 days of history | KMS keys, TLS 1.2 or higher, a CloudTrail trail with longer retention, and Bedrock model invocation logging |
 | Alerts | Shown in the web app | EventBridge also routes decline and alert events |

@@ -102,7 +102,7 @@ The instance role needs `kms:GenerateMac` on the key and `s3:PutObject` on the b
 
 - **Budget cap:** $100 for the POV.
 - **Billing alert:** an AWS budget sends an alert at 85% and 100% of $5 a month.
-- **Shutdown:** delete the SageMaker endpoint after each run, and stop the EC2 instance when the data prep job is done. The [endpoint](deploy-model-endpoint.md#delete-it), [scoring](deploy-scoring-lambda.md#clean-up), and [chat](deploy-chat-lambda.md#clean-up) steps cover how to remove each part.
+- **Shutdown:** stop the EC2 instance when the data prep job is done. The SageMaker endpoint is serverless, so it can stay up with no compute charge while it's idle. The [endpoint](deploy-model-endpoint.md#delete-it), [scoring](deploy-scoring-lambda.md#clean-up), and [chat](deploy-chat-lambda.md#clean-up) steps cover how to remove each part.
 
 ## Repo and tooling
 

@@ -132,7 +132,7 @@ The demo queue has about 200 transactions from December 2020:
 
 Sample questions for Claude are in the MCP tools section of the [technical requirements](fraudlens-technical-requirements.md#mcp-tools).
 
-TODO: Step-by-step demo script.
+The step-by-step demo script is written. It's a Word doc kept outside the repo.
 
 ## Comparison: small model vs Claude
 

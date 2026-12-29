@@ -139,6 +139,10 @@
     <bpmn:textAnnotation id="Ann1">
       <bpmn:text>What changed: a custom ML model now scores every transaction inside the 100 ms auth window, in place of the fraud rules. Every score is saved, and analysts can ask an AI assistant about any alert.</bpmn:text>
     </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="Ann2">
+      <bpmn:text>Claude model: the POV uses Claude Haiku 4.5. Production will use Claude Opus.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Ann2" associationDirection="None" sourceRef="T_AI" targetRef="Ann2" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_ToBe">
     <bpmndi:BPMNPlane id="Plane_ToBe" bpmnElement="Collab_ToBe">
@@ -241,6 +245,9 @@
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Ann1_di" bpmnElement="Ann1">
         <dc:Bounds x="560" y="95" width="420" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Ann2_di" bpmnElement="Ann2">
+        <dc:Bounds x="1640" y="985" width="290" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
         <di:waypoint x="268" y="145" />
@@ -354,6 +361,10 @@
         <di:waypoint x="955" y="655" />
         <di:waypoint x="955" y="985" />
         <di:waypoint x="1390" y="985" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Ann2_di" bpmnElement="Assoc_Ann2">
+        <di:waypoint x="1490" y="1010" />
+        <di:waypoint x="1640" y="1010" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

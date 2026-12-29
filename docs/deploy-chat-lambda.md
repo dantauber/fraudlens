@@ -42,35 +42,19 @@ The role can run the lookups, call one Claude model and this one guardrail, save
 
 ## 4. Turn on Claude
 
-Claude Opus 5.6 only works if the account allows data retention for review. AWS can then keep the prompts and answers for up to 30 days to check for abuse, and a person at AWS may review anything that gets flagged. AWS doesn't share them with Anthropic. The setting covers the whole account in us-west-2, but it only affects models that require it.
-
-See the current mode, and note it down so you can put it back later. A new account says `inherit`:
-
-```bash
-aws bedrock get-account-data-retention
-```
-
-Turn it on:
-
-```bash
-aws bedrock put-account-data-retention --mode aws_review
-```
+The template uses Claude Haiku 4.5. AWS asks for a short use-case form in the Bedrock console before an account's first use.
 
 AWS subscribes an account to a Claude model the first time someone with admin access calls it. The function's role isn't allowed to do that, so make one small call yourself. It costs less than a cent.
 
 ```bash
-aws bedrock-runtime invoke-model --model-id us.anthropic.claude-opus-5-6 --cli-binary-format raw-in-base64-out --body '{"anthropic_version": "bedrock-2023-05-31", "max_tokens": 200, "messages": [{"role": "user", "content": "Say hello."}]}' /tmp/fraudlens-claude.json
+aws bedrock-runtime invoke-model --model-id us.anthropic.claude-haiku-4-5-20251001-v1:0 --cli-binary-format raw-in-base64-out --body '{"anthropic_version": "bedrock-2023-05-31", "max_tokens": 200, "messages": [{"role": "user", "content": "Say hello."}]}' /tmp/fraudlens-claude.json
 ```
 
-If it fails with a message about access, wait 15 minutes and try again. A `ValidationException` about data retention means the setting above isn't on. If it says there are too many requests or tokens, check the account's limit. New accounts can start at 0 for the newer Claude models, and only AWS Support can fix that:
-
-```bash
-aws service-quotas get-service-quota --service-code bedrock --quota-code L-F3DA8C84 --query Quota.Value
-```
+If it fails with a message about access, wait 15 minutes and try again.
 
 ## 5. Test the guardrail
 
-This doesn't call Claude, so it works even if the limit is still 0.
+This doesn't call Claude, so it works even if step 4 didn't.
 
 ```bash
 export GUARDRAIL=$(aws cloudformation describe-stacks --stack-name fraudlens-chat --query "Stacks[0].Outputs[?OutputKey=='GuardrailId'].OutputValue" --output text)
@@ -120,19 +104,43 @@ Both are settings on the deploy command in step 3. The model ID goes in without 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `ModelId` | `anthropic.claude-opus-5-6` | The Claude model |
-| `Endpoint` | `runtime` | `runtime` is the standard Bedrock endpoint. `mantle` is the newer one, which has its own limits and stays in us-west-2. It doesn't have Opus 5.6. |
+| `ModelId` | `anthropic.claude-haiku-4-5-20251001-v1:0` | The Claude model |
+| `Endpoint` | `runtime` | `runtime` is the standard Bedrock endpoint. `mantle` is the newer one, which has its own limits and stays in us-west-2. It doesn't have Opus 5.6. Use Haiku 4.5 on `runtime`. |
 
-There are two backups if Opus 5.6 isn't available. Add one of these to the end of the deploy command:
+Haiku 4.5 is cheaper but less capable, so production would use Opus. To switch, add one of these to the end of the deploy command:
 
-| Backup | Add this | What's different |
+| Model | Add this | What's different |
 |---|---|---|
-| Claude Opus 5.5 | `ModelId=anthropic.claude-opus-5-5` | Same price and same request options. It doesn't need the data retention setting. Its limit is separate, with quota code `L-A4430697`. |
-| Claude Haiku 4.5 | `ModelId=anthropic.claude-haiku-4-5-20251001-v1:0` | Cheaper but less capable. It has no effort setting and needs an older API version, and the code handles both. AWS asks for a short use-case form in the Bedrock console first. Use it on the `runtime` endpoint. |
+| Claude Opus 5.6 | `ModelId=anthropic.claude-opus-5-6` | It needs the data retention setting below, and the account's limit has to be above 0. |
+| Claude Opus 5.5 | `ModelId=anthropic.claude-opus-5-5` | Same price and request options as Opus 5.6. It doesn't need the data retention setting. Its limit is separate, with quota code `L-A4430697`. |
 
-The function never switches models by itself.
+Haiku has no effort setting and needs an older API version. The code handles both. The function never switches models by itself.
 
-CloudFormation remembers these settings, so to go back you have to set them again. A new model also needs its own first call, as in step 4.
+New accounts can start with a limit of 0 for the newer Claude models, and only AWS Support can fix that. This checks the limit for Opus 5.6:
+
+```bash
+aws service-quotas get-service-quota --service-code bedrock --quota-code L-F3DA8C84 --query Quota.Value
+```
+
+### Data retention for Opus 5.6
+
+Claude Opus 5.6 only works if the account allows data retention for review. AWS can then keep the prompts and answers for up to 30 days to check for abuse, and a person at AWS may review anything that gets flagged. AWS doesn't share them with Anthropic. The setting covers the whole account in us-west-2, but it only affects models that require it.
+
+See the current mode, and note it down so you can put it back later. A new account says `inherit`:
+
+```bash
+aws bedrock get-account-data-retention
+```
+
+Turn it on:
+
+```bash
+aws bedrock put-account-data-retention --mode aws_review
+```
+
+If a call fails with a `ValidationException` about data retention, this setting isn't on.
+
+CloudFormation remembers these settings, so to go back you have to set them again. A new model also needs its own first call, as in step 4 but with its model ID.
 
 ## Update it later
 
@@ -146,7 +154,7 @@ This removes the function, the guardrail, the role, and the logs. The Athena tab
 aws cloudformation delete-stack --stack-name fraudlens-chat
 ```
 
-To turn data retention back off, use the mode you noted in step 4. For a new account that's `inherit`. Opus 5.6 stops working after this, and it doesn't delete anything AWS already kept.
+If you turned on data retention for Opus 5.6, turn it back off with the mode you noted. For a new account that's `inherit`. Opus 5.6 stops working after this, and it doesn't delete anything AWS already kept.
 
 ```bash
 aws bedrock put-account-data-retention --mode inherit

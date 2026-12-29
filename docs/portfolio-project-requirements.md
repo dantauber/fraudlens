@@ -20,7 +20,7 @@ Show an end-to-end fraud analyzer on AWS: a custom-trained model that scores tra
 The December 31 version includes:
 
 - Data prep job on EC2
-- Custom-trained model on SageMaker, with SHAP for the reasons behind each score
+- Custom-trained model on a SageMaker endpoint, with SHAP for the reasons behind each score
 - Web app on CloudFront, Cognito, API Gateway, and Lambda
 - Claude on Bedrock with MCP tools and Guardrails
 
@@ -62,13 +62,13 @@ Everything on AWS runs in us-west-2.
 
 | Where | What runs there |
 |---|---|
-| Mac | Development and offline tests. Nothing calls AWS. |
+| Mac | Development, model training, and deploys. The tests run offline and make no AWS calls. |
 | EC2 (Ubuntu) | The batch data prep step only |
-| SageMaker | Model training and the serverless endpoint |
+| SageMaker | The serverless endpoint. A SageMaker training job is in the target design but isn't built. |
 | CloudFront and S3 | The web page |
 | Cognito | Login |
 | API Gateway and Lambda | The web app backend: scoring and chat |
-| Bedrock | Claude, with Guardrails |
+| Bedrock | Claude Haiku 4.5, with Guardrails. Production would use Claude Opus. |
 | Athena | SQL queries over the data in S3 |
 
 ### Mac setup
@@ -101,9 +101,8 @@ The instance role needs `kms:GenerateMac` on the key and `s3:PutObject` on the b
 ## AWS account and cost controls
 
 - **Budget cap:** $100 for the POV.
-- **Shutdown:** delete the SageMaker endpoint after each run.
-
-TODO: Billing alerts, and shutdown steps for everything else, including the EC2 instance.
+- **Billing alert:** an AWS budget sends an alert at 85% and 100% of $5 a month.
+- **Shutdown:** delete the SageMaker endpoint after each run, and stop the EC2 instance when the data prep job is done. The [endpoint](deploy-model-endpoint.md#delete-it), [scoring](deploy-scoring-lambda.md#clean-up), and [chat](deploy-chat-lambda.md#clean-up) steps cover how to remove each part.
 
 ## Repo and tooling
 
@@ -114,7 +113,7 @@ TODO: Billing alerts, and shutdown steps for everything else, including the EC2 
 - Code is in `src/fraudlens`, tests are in `tests`, and docs are in `docs`
 - `fraudlens prep` runs the data prep job, `fraudlens train` trains the model, and `fraudlens evaluate` scores the test set. The web app is the main interface.
 
-TODO: Branching approach.
+Each change gets its own branch and pull request, and merges into `main` once CI passes.
 
 ## Demo setup
 

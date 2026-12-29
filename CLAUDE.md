@@ -8,9 +8,9 @@
 
 ## Where things run
 
-- **Mac (Intel): dev and offline tests only.** Install with `uv sync --extra dev`. Don't install the sagemaker extra here.
+- **Mac (Intel): dev, offline tests, model training, and deploys.** Install with `uv sync --extra dev`. Don't install the sagemaker extra here.
 - **EC2 (Ubuntu): the batch data prep step only.** Install with `uv sync --all-extras`. Credentials come from the attached IAM instance role.
-- **SageMaker: model training and the serverless endpoint.** Delete the endpoint after each run.
+- **SageMaker: the serverless endpoint.** The model is trained on the Mac. A SageMaker training job is in the target design but isn't built. Delete the endpoint after each run.
 - **CloudFront, Cognito, and API Gateway: the front of the web app.** CloudFront serves the page from S3, Cognito handles login, and API Gateway routes requests to Lambda.
 - **Lambda: the web app backend.** Scoring calls the SageMaker endpoint, and the model's score alone decides the result. There are no fraud rules. Chat calls Claude on Bedrock with Guardrails and runs the MCP tools, which query Athena. Credentials come from each function's IAM role.
 - Everything on AWS runs in us-west-2.
@@ -34,4 +34,4 @@
 - Portfolio details go in `docs/portfolio-project-requirements.md`. The budget figure appears only there.
 - The business requirements come from a Word doc, which is the source of truth. Change the Word doc and the `.md` together.
 - No em-dashes.
-- Keep the tone casual-professional. It shouldn't read as AI-generated.
+- Keep the tone casual-professional.

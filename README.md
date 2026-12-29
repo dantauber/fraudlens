@@ -11,7 +11,7 @@ Save it as docs/screenshots/overview.png, then move the next line out of this co
 
 ## What's running
 
-As of December 28, 2026, in us-west-2:
+As of December 29, 2026, in us-west-2:
 
 | Part | Status |
 |---|---|
@@ -22,9 +22,9 @@ As of December 28, 2026, in us-west-2:
 | Chat Lambda function, with Claude and Bedrock Guardrails | Live, running Claude Haiku 4.5 |
 | Web page with sign-in (CloudFront, Cognito, API Gateway) | Live. Only analysts I add can sign in. |
 
-The endpoint gets deleted when it isn't in use, to keep costs down.
+The endpoint is serverless, so there's no compute charge while it's idle. The [endpoint steps](docs/deploy-model-endpoint.md) cover creating and deleting it.
 
-**About the Claude model:** it's a setting, so changing it takes a redeploy and no code changes. The template defaults to Claude Opus 5.6, but AWS hasn't raised my account's usage limit for it yet, so the chat runs on Haiku 4.5.
+**About the Claude model:** this version runs on Claude Haiku 4.5, and a production version would use Claude Opus. My AWS account's limit for Opus 5.6 is 0, so I can't run it here. The model is a setting, so changing it takes a redeploy and no code changes.
 
 ## Who does what
 
@@ -40,7 +40,7 @@ There are no fraud rules. The model's score alone decides the result:
 - **Refer:** the score is in the middle, so an analyst reviews it.
 - **Approve:** the score is low.
 
-The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved. If the model is down, the transaction goes to an analyst.
+The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved. If the model is down, the transaction goes to an analyst without a score.
 
 <!-- SCREENSHOT 2, a decision: a declined transaction with the score bar and the reasons.
 Save it as docs/screenshots/decision.png, then move the next line out of this comment.
@@ -104,7 +104,7 @@ Save it as docs/screenshots/chat.png, then move the next line out of this commen
 
 ## Data
 
-The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-detection), a public set of synthetic card transactions from 2019 and 2020 (CC0 license). It's split by date, so the model is always tested on transactions newer than the ones it learned from.
+The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-detection), a public set of synthetic card transactions from 2019 and 2020 (CC0 license). It was made with Brandon Harris's [Sparkov Data Generation](https://github.com/namebrandon/Sparkov_Data_Generation) tool. It's split by date, so the model is always tested on transactions newer than the ones it learned from.
 
 | Split | Dates | Rows | Purpose |
 |---|---|---|---|
@@ -171,7 +171,7 @@ To pack the model and its scoring script into `data/model/model.tar.gz`, the fil
 uv run fraudlens package
 ```
 
-The endpoint runs that file in AWS's XGBoost 3.2-0 container. The settings it needs are at the top of [package.py](src/fraudlens/model/package.py). Once it's deployed, this sends it 30 transactions and compares the scores, SHAP values, and decisions with the local model. It needs AWS credentials:
+The endpoint runs that file in AWS's XGBoost 3.2-0 container. The [endpoint steps](docs/deploy-model-endpoint.md) cover the setup. Once it's deployed, this sends it 30 transactions and compares the scores, SHAP values, and decisions with the local model. It needs AWS credentials:
 
 ```bash
 uv run fraudlens check-endpoint
@@ -208,7 +208,7 @@ uv run ruff check
 uv run pytest
 ```
 
-To deploy the functions on AWS, follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md), then the [chat Lambda steps](docs/deploy-chat-lambda.md), then the [web app steps](docs/deploy-web-app.md).
+To deploy everything on AWS, start with the [model endpoint steps](docs/deploy-model-endpoint.md) and the [Athena setup](docs/lookup-tools.md#set-it-up-in-aws). Then follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md), then the [chat Lambda steps](docs/deploy-chat-lambda.md), then the [web app steps](docs/deploy-web-app.md).
 
 ## Progress
 
@@ -240,6 +240,10 @@ About this project:
 
 - [Design doc](docs/DESIGN.md)
 - [Portfolio project requirements](docs/portfolio-project-requirements.md) (draft): data, demo, and timeline
+
+## How I built it
+
+I built this with [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant.
 
 ## License
 

@@ -10,7 +10,7 @@ Parameters:
     Description: The bucket that has the prepared data
   ModelId:
     Type: String
-    Default: anthropic.claude-opus-5-6
+    Default: anthropic.claude-haiku-4-5-20251001-v1:0
     AllowedPattern: ^anthropic\..+$
     ConstraintDescription: Leave off the "us." or "global." prefix. The template adds the right one.
     Description: The Bedrock model ID for Claude, with no region prefix

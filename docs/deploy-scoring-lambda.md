@@ -1,6 +1,6 @@
 # Deploy the scoring Lambda function
 
-These steps put the scoring function on AWS from a Mac. The SageMaker endpoint `fraudlens-scoring` has to be running, and the prepared data has to be in S3. Run the commands in order, in one terminal window, from the project folder.
+These steps put the scoring function on AWS from a Mac. The SageMaker endpoint `fraudlens-scoring` has to be [running](deploy-model-endpoint.md), and the prepared data has to be in S3. Run the commands in order, in one terminal window, from the project folder.
 
 ## 1. Settings
 

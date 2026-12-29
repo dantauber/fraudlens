@@ -1,6 +1,6 @@
 # Deploy the web app
 
-These steps put the analyst's page on AWS from a Mac, with sign-in and an API that connects it to the scoring and chat functions. Set up the [scoring function](deploy-scoring-lambda.md) and the [chat function](deploy-chat-lambda.md) first. The SageMaker endpoint has to be running too. Run the commands in order, in one terminal window, from the project folder.
+These steps put the analyst's page on AWS from a Mac, with sign-in and an API that connects it to the scoring and chat functions. Set up the [scoring function](deploy-scoring-lambda.md) and the [chat function](deploy-chat-lambda.md) first. The [SageMaker endpoint](deploy-model-endpoint.md) has to be running too. Run the commands in order, in one terminal window, from the project folder.
 
 It costs close to nothing while it sits idle. Scoring uses the endpoint, and each chat question uses Claude, Guardrails, and Athena, so those cost a little.
 
@@ -54,7 +54,7 @@ The last command keeps the Claude model and the other settings from the last dep
 aws cloudformation describe-stacks --stack-name fraudlens-chat --query "Stacks[0].Parameters[?ParameterKey=='ModelId'].ParameterValue" --output text
 ```
 
-If it isn't the one you want, run the deploy command again with the model at the end, like `--parameter-overrides ModelId=anthropic.claude-haiku-4-5-20251001-v1:0`.
+If it isn't the one you want, run the deploy command again with the model at the end, like `--parameter-overrides ModelId=anthropic.claude-haiku-4-5-20251001-v1:0`. The [chat steps](deploy-chat-lambda.md#use-another-model-or-endpoint) list the options.
 
 ## 3. Create the web app
 

@@ -121,7 +121,8 @@ class AthenaRunner:
 
     def _wait(self, name: str, query_id: str) -> None:
         deadline = self.clock() + self.timeout
-        pause = 0.25
+        # Most lookups take about a second, so a long pause would leave a finished one waiting.
+        pause = 0.1
         while True:
             execution = self.client.get_query_execution(QueryExecutionId=query_id)["QueryExecution"]
             state = execution["Status"]["State"]
@@ -137,7 +138,7 @@ class AthenaRunner:
                 self.client.stop_query_execution(QueryExecutionId=query_id)
                 raise LookupFailed("The lookup took too long and was stopped.")
             self.sleep(pause)
-            pause = min(pause * 1.5, 2)
+            pause = min(pause * 1.3, 1)
 
     def _rows(self, query_id: str) -> list[Row]:
         rows: list[Row] = []

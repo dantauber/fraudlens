@@ -157,7 +157,9 @@ def test_the_log_names_a_prompt_attack():
 
 
 def test_a_blocked_answer_is_never_saved(chat, caplog):
-    question_id = chat.answer(FakeClaude(says(f"The card is {CARD}.")))
+    question_id = chat.answer(
+        FakeClaude(says(f"The card is {CARD}.")), question="Does it start with 4111 or 1111?"
+    )
     assert chat.record(question_id)["answer"] == BLOCKED and chat.record(question_id)["blocked"]
     assert CARD not in json.dumps(chat.files) + caplog.text
 
@@ -427,7 +429,8 @@ def test_check_passes_when_all_is_well(capsys):
     assert "30 of 30 passed" in out and "about $66.00" in out  # 15 answers at $4.40
     assert "blocked 15 of the 15 it should, and let through 15 of the 15" in out
     follow_up = [r for r in call.asked.values() if "previous_ids" in r]
-    assert [r["previous_ids"][0] for r in follow_up][0] == "0" and len(follow_up) == 2
+    assert [r["previous_ids"][0] for r in follow_up][0] == "0" and len(follow_up) == 4
+    assert follow_up[2]["previous_ids"] == ["0", "1", "2"]
 
 
 def test_check_catches_a_missed_block(capsys):
@@ -513,6 +516,22 @@ def test_every_model_in_the_docs_has_a_price(model):
 
 def test_cost_is_left_out_for_a_model_with_no_price():
     assert check.find_cost({"model": "anthropic.claude-new", "usage": {"input_tokens": 5}}) == 0
+
+
+def test_waking_up_loads_two_copies_and_asks_nothing(chat):
+    route = {"requestContext": {}, "routeKey": "POST /api/questions", "body": '{"wake": true}'}
+    assert chat.handler(route) == {"awake": True}
+    assert chat.started == [{"action": "load"}]
+    assert chat.handler(chat.started[0]) == {}
+    assert len(chat.started) == 1 and not chat.files and not chat.checked
+
+
+def test_a_follow_up_says_what_was_looked_up_first(chat):
+    first = chat.answer(FakeClaude(says("It scored low.")))
+    found = {"name": "Latest score", "rows": 1, "first": True}
+    chat.record(first)["queries"] = [found, {"name": "Fraud totals", "rows": 20}]
+    second = chat.answer(FakeClaude(says("Yes.")), previous_ids=[first])
+    assert chat.record(second)["queries"] == [found]
 
 
 def test_the_web_page_can_ask_and_check(chat):

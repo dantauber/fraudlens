@@ -38,6 +38,7 @@ class FakeRunner:
 
 def ask(claude, runner=None, **options):
     options = {"model": MODEL, "transaction_id": ID, "question": "Why?"} | options
+    options = {"look_up_first": False} | options  # most tests are about what Claude looks up
     return asyncio.run(answer_question(claude, runner or FakeRunner(), **options))
 
 
@@ -65,6 +66,68 @@ def test_earlier_turns_never_change():
         assert after["messages"][: len(before["messages"])] == before["messages"]
         assert (after["system"], after["tools"]) == (before["system"], before["tools"])
     assert claude.sent[1]["messages"][1]["content"][0].signature == "signed"
+
+
+def test_looks_up_the_transaction_before_calling_claude():
+    claude, runner = FakeClaude(says("It scored low.")), FakeRunner()
+    first = ask(claude, runner, look_up_first=True)
+    assert sorted(runner.ran) == ["latest_score", "transaction"]
+    asked, calls, results = claude.sent[0]["messages"]
+    assert [c["name"] for c in calls["content"]] == ["get_transaction", "get_score"]
+    assert [c["id"] for c in calls["content"]] == [r["tool_use_id"] for r in results["content"]]
+    assert [q["name"] for q in first.queries] == ["Transaction", "Latest score"]
+
+    # The next question gets the same results and doesn't look them up again.
+    again, runner = FakeClaude(says("Yes.")), FakeRunner()
+    follow_up = {"history": first.messages, "known_queries": first.queries}
+    second = ask(again, runner, question="Really?", look_up_first=True, **follow_up)
+    assert runner.ran == [] and second.queries == first.queries
+    messages = again.sent[0]["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant", "user"]
+    assert messages[:3] == [asked, calls, results]
+
+
+def test_a_failed_first_lookup_is_left_to_claude():
+    claude = FakeClaude(says("The lookup failed."))
+    answer = ask(claude, FakeRunner(LookupFailed("Too slow.")), look_up_first=True)
+    assert answer.queries == [] and len(claude.sent[0]["messages"]) == 1
+
+
+def test_the_next_question_sees_the_lookups_and_not_the_thinking():
+    answer = ask(FakeClaude(looks_up(GET_SCORE), says("It scored low.")))
+    json.dumps(answer.messages)
+    parts = [part["type"] for message in answer.messages for part in message["content"]]
+    assert parts == ["text", "tool_use", "tool_result", "text"]
+
+
+MADE_UP = "Los Angeles has the most, with 437 of 4,453. New York has 414."
+
+
+def test_made_up_numbers_send_claude_back_to_look():
+    claude = FakeClaude(says(MADE_UP), looks_up(GET_SCORE), says("It scored under 0.001."))
+    answer = ask(claude)
+    assert answer.text == "It scored under 0.001."
+    assert claude.sent[1]["messages"][-1]["content"][0]["text"] == assistant.NOT_LOOKED_UP
+    assert "437" not in json.dumps(answer.messages)
+
+
+def test_numbers_made_up_twice_are_never_shown():
+    answer = ask(FakeClaude(says(MADE_UP), says(MADE_UP)))
+    assert answer.text == assistant.NOT_BACKED_UP and answer.declined
+    assert answer.messages == []  # so the next question can't repeat them
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The cutoffs are 0.113 and 0.96, or 0.1 rounded.",
+        "It's 64% fraud.",
+        "1. Dallas\n2. Houston\nThat's for December 5 at 11 PM.",
+    ],
+)
+def test_real_and_worked_out_numbers_are_fine(text):
+    claude = FakeClaude(looks_up(GET_SCORE), says(text))
+    assert ask(claude).text == text
 
 
 def test_runs_several_lookups_at_once():
@@ -136,12 +199,20 @@ def test_a_refusal_gets_a_plain_message():
 @pytest.mark.parametrize("reply", [says("Cut o", stop_reason="max_tokens"), says(), says("  ")])
 def test_half_an_answer_counts_as_failed(reply):
     with pytest.raises(AnswerFailed):
-        ask(FakeClaude(reply))
+        ask(FakeClaude(reply, reply))
+
+
+def test_an_empty_answer_gets_one_more_try():
+    claude = FakeClaude(says(), says("Yes."))
+    assert ask(claude).text == "Yes."
+    assert claude.sent[1]["messages"][-1]["content"][-1]["text"] == assistant.NOTHING_SAID
 
 
 def test_earlier_questions_come_first():
     claude = FakeClaude(says("Yes."))
-    ask(claude, question="Is that normal?", history=[("Why?", "It scored low.")])
+    ask(
+        claude, question="Is that normal?", history=ask(FakeClaude(says("It scored low."))).messages
+    )
     messages = claude.sent[0]["messages"]
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]
     assert ID in messages[0]["content"][0]["text"]

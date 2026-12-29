@@ -347,6 +347,7 @@
       return;
     }
     for (const id of ["pull", "empty", "sign-out"]) $(id).hidden = false;
+    api.wake();
   }
 
   window.addEventListener("fraudlens-signed-out", () => {

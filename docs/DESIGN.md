@@ -92,6 +92,10 @@ A prompt attack filter blocks attempts to override Claude's instructions, such a
 
 **Slow answers.** A question that takes several lookups can outlast one web request, so asking and answering are separate. The function saves the question, answers it in a second run in the background, and the page checks back until it's ready. If Claude isn't done after 85 seconds, the page says the answer failed instead of waiting forever.
 
+AWS shuts the model and the functions down when nobody's using them, and the model alone can take 20 seconds to start. So the page wakes them at sign-in. The chat also looks up the transaction and its score before calling Claude, because most questions need them.
+
+**Made-up numbers.** Late in a conversation, Claude sometimes skipped the lookup and invented the numbers, such as fraud counts for cities. It was only being shown its earlier answers, and not the lookups behind them. Now the lookups are replayed with the conversation. As a backup, the code compares the numbers in each answer with what was looked up. If several don't match, Claude has to try again, and if they still don't, the analyst sees a message instead of the answer. One wrong number could still get through, because Claude is allowed to work out things like percentages.
+
 **Follow-up questions.** The page sends the IDs of earlier questions, and the function reads their text from S3. That way the browser can't put words in Claude's mouth.
 
 **The model is a setting.** It's Claude Opus 5.6 through Bedrock's US profile, so requests stay in US regions. The model and the Bedrock endpoint can both be changed when deploying, with no code change. The [deploy steps](deploy-chat-lambda.md) cover it, along with two backup models.

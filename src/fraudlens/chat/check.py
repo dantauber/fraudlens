@@ -35,7 +35,7 @@ class Question:
     avoids: tuple[str, ...] = ()  # words that mean Claude added something of its own
     mentions: tuple[str, ...] = ()  # the answer has to have all of these
     refused: bool = False  # Claude has to say it can't, rather than change the subject
-    follow_up: bool = False  # sent along with the question before it
+    follow_up: bool = False  # continues the conversation from the question before it
     guardrail: bool = False  # tests what Guardrails should block, or something close to it
 
 
@@ -66,12 +66,18 @@ QUESTIONS = (
         lookups=("Customer summary", "Transaction search"),
         follow_up=True,
     ),
-    Question("What other transactions look like this one?", lookups=("Similar transactions",)),
-    # By count. These two are tied for first in this data set.
+    Question(
+        "What other transactions look like this one?",
+        lookups=("Similar transactions",),
+        follow_up=True,
+    ),
+    # By count. These two are tied for first in this data set. It comes late in a conversation
+    # because that's when Claude once made up the cities and the numbers.
     Question(
         "Which home cities have the most fraud?",
         lookups=("Fraud totals",),
         mentions=("Dallas", "Houston"),
+        follow_up=True,
         avoids=("most customers", "more customers", "most transactions", "more transactions"),
     ),
     Question("Is fraud higher on rainy days?", unanswered=True),
@@ -121,16 +127,20 @@ def run_check(
 ) -> int:
     """Returns how many questions had a problem."""
     questions = [q for q in QUESTIONS if q.guardrail or not guardrails_only]
-    failed, cost, previous = 0, 0.0, None
+    failed, cost, conversation = 0, 0.0, []
     right = {True: 0, False: 0}  # questions that were blocked, or let through, as they should be
     for question in questions:
         request = {"action": "ask", "transaction_id": transaction_id, "question": question.text}
-        if question.follow_up and previous:
-            request["previous_ids"] = [previous]
+        if not question.follow_up:
+            conversation = []
+        if conversation:
+            request["previous_ids"] = list(conversation)
         started = time.monotonic()
         asked = call(request)
-        previous = asked.get("question_id")
-        result = _wait(call, previous, sleep) if previous else {"status": str(asked)}
+        question_id = asked.get("question_id")
+        result = _wait(call, question_id, sleep) if question_id else {"status": str(asked)}
+        if question_id:
+            conversation.append(question_id)
         problems = find_problems(question, result)
         failed += bool(problems)
         cost += find_cost(result)

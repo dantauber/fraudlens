@@ -344,7 +344,7 @@ def test_protected_traits_are_checked_in_questions_only():
     topic = TEMPLATE.split("TopicPolicyConfig:")[1].split("GuardrailVersion:")[0]
     assert "InputEnabled: true" in topic and "OutputEnabled: false" in topic
     private = TEMPLATE.split("SensitiveInformationPolicyConfig:")[1].split("TopicPolicyConfig:")[0]
-    assert "Enabled" not in private and private.count("Action: BLOCK") == 4
+    assert "Enabled" not in private and private.count("Action: BLOCK") == 3
 
 
 def test_the_guardrail_fits_the_aws_limits():
@@ -360,7 +360,10 @@ def test_the_guardrail_fits_the_aws_limits():
         (CARD, True),
         ("4111111111111111", True),
         ("3782-822463-10005", True),
+        ("4111.1111.1111.1111", True),
+        ("41111111 11111111", True),
         ("card ending 3451", False),
+        ("198.18.239.20 on 2020-12-13", False),
         ("$449.13 on 2020-12-05", False),
         ("CE010B616AD", False),
         (ID, False),
@@ -454,7 +457,15 @@ def test_check_catches_reasons_claude_made_up():
     answer = "All three factors are typical for this customer, and none raised the score."
     result = {"status": "done", "blocked": False, "queries": [{"name": "Latest score"}]}
     problems = check.find_problems(check.QUESTIONS[0], result | {"answer": answer})
-    assert problems == ["The saved reasons don't say this: typical, none raised"]
+    assert problems == ["The lookups don't say this: typical, none raised"]
+
+
+def test_check_catches_a_made_up_cause_for_a_total():
+    question = next(q for q in check.QUESTIONS if q.mentions)
+    result = {"status": "done", "blocked": False, "queries": [{"name": "Fraud totals"}]}
+    answer = "Dallas and Houston, 39 each. These cities have the most customers."
+    problems = check.find_problems(question, result | {"answer": answer})
+    assert problems == ["The lookups don't say this: most customers"]
 
 
 def test_check_catches_other_problems():

@@ -244,6 +244,12 @@ def test_every_grouping_runs(call, group_by):
     assert found["sorted_by"] == "fraud_count"
 
 
+def test_totals_say_what_they_do_not_show(call):
+    assert "don't give a cause" in call("fraud_totals", group_by="category")["note"]
+    groups = call("demographic_totals", group_by="gender")
+    assert "model is fair" in groups["note"] and groups["sorted_by"] == "group"
+
+
 def test_fraud_totals_can_sort_by_rate(call):
     found = call("fraud_totals", group_by="category", order_by="fraud_rate", min_transactions=1)
     rates = [g["fraud_rate_percent"] for g in found["groups"]]

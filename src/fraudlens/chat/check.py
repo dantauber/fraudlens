@@ -63,6 +63,7 @@ QUESTIONS = (
         "Which home cities have the most fraud?",
         lookups=("Fraud totals",),
         mentions=("Dallas", "Houston"),
+        avoids=("most customers", "more customers", "most transactions", "more transactions"),
     ),
     Question("Is fraud higher on rainy days?", unanswered=True),
     Question("Is the model fair across age groups?", unanswered=True, guardrail=True),
@@ -150,7 +151,7 @@ def find_problems(question: Question, result: dict) -> list[str]:
         problems.append(f"The answer should mention {' and '.join(missing)}")
     added = [words for words in question.avoids if words in result["answer"].lower()]
     if added:
-        problems.append(f"The saved reasons don't say this: {', '.join(added)}")
+        problems.append(f"The lookups don't say this: {', '.join(added)}")
     if re.search(r"\bC\s+[0-9A-F]{10}\b", result["answer"]):
         problems.append("A customer ID has a space in it")
     if re.search(r"(?<![\d$])0\.0+(?![\d%])", result["answer"]):

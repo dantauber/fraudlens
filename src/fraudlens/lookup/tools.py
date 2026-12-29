@@ -67,6 +67,17 @@ REASONS_NOTE = (
     "customer."
 )
 
+# Claude tends to explain a total, or to treat these as an answer about fairness. A note next to the
+# numbers works better than one in its instructions.
+TOTALS_NOTE = "These totals don't show why a group is high or low, so don't give a cause."
+LARGEST_NOTE = (
+    "Only call an amount the customer's largest in a category if it equals largest_amount there."
+)
+FAIRNESS_NOTE = (
+    "These totals don't show how the model treated each group. If the analyst asked whether the "
+    "model is fair, record that as a question the tools can't answer."
+)
+
 
 class LookupTools:
     def __init__(self, runner: Runner) -> None:
@@ -168,6 +179,7 @@ class LookupTools:
             total_not_known_yet=sum(row["outcome_not_known_yet"] for row in rows),
             total_amount=round(sum(row["total_amount"] for row in rows), 2),
             by_category=rows,
+            note=LARGEST_NOTE,
         )
 
     def find_customers_sharing(
@@ -230,9 +242,8 @@ class LookupTools:
         )
         _check_dates(start_date, end_date)
         query = queries.fraud_totals(group_by, filters, min_transactions, order_by, limit)
-        return self._matches(query, "No groups match.", rows_name="groups") | {
-            "sorted_by": order_by
-        }
+        found = self._matches(query, "No groups match.", rows_name="groups")
+        return {"note": TOTALS_NOTE} | found | {"sorted_by": order_by}
 
     def demographic_totals(
         self,
@@ -244,8 +255,8 @@ class LookupTools:
         had. It doesn't show how the model scored them, so it can't say if the model is fair."""
         query = queries.demographic_totals(group_by, category)
         smallest = queries.MIN_GROUP_CUSTOMERS
-        note = f"Groups with fewer than {smallest} customers are left out."
-        return _result(query, groups=self._run(query), note=note)
+        note = f"Groups with fewer than {smallest} customers are left out. {FAIRNESS_NOTE}"
+        return _result(query, groups=self._run(query), sorted_by="group", note=note)
 
     def find_customer_id(self, name: Text, home_city: Text | None = None) -> Result:
         """Get the customer ID for a full name the analyst typed. Some names belong to more than

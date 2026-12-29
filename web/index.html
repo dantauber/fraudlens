@@ -9,8 +9,10 @@
   </head>
   <body>
     <header class="top">
-      <h1>FraudLens</h1>
-      <p class="quiet">Demo with synthetic data</p>
+      <div>
+        <h1>FraudLens</h1>
+        <p class="label">Demo with synthetic data</p>
+      </div>
       <p id="sample-note" class="sample-note" hidden>
         <strong>Sample results.</strong> Nothing here comes from the real model or Claude yet.
       </p>
@@ -51,8 +53,9 @@
           </div>
 
           <div id="scale" class="scale">
+            <h3>Fraud score</h3>
+            <p class="label">From our custom-trained fraud model (XGBoost)</p>
             <div class="track">
-              <p class="score-source quiet">From our custom-trained fraud model (XGBoost)</p>
               <span class="zone approve"></span><span class="zone refer"></span
               ><span class="zone decline"></span>
               <span id="marker" class="marker"><b id="score"></b></span>
@@ -64,12 +67,10 @@
             <p id="cutoffs" class="quiet"></p>
           </div>
 
-          <div class="with-source">
-            <h3 id="reasons-title"></h3>
-            <p id="reasons-source" class="quiet" hidden>
-              Top factors from the same model, using SHAP
-            </p>
-          </div>
+          <h3 id="reasons-title"></h3>
+          <p id="reasons-source" class="label" hidden>
+            Top factors from the same model, using SHAP
+          </p>
           <ul id="reasons" class="reasons"></ul>
           <div id="raised" hidden>
             <h3>What pushed it up</h3>
@@ -77,7 +78,7 @@
           </div>
 
           <h3>Transaction and customer</h3>
-          <p class="facts-source quiet">
+          <p class="label">
             Synthetic data from the Sparkov generator, with made-up IPs and devices
           </p>
           <dl id="facts" class="facts"></dl>
@@ -100,10 +101,13 @@
 
       <section class="chat" aria-label="Ask Claude">
         <h2>Ask Claude</h2>
-        <p class="quiet">
-          Claude explains the result and looks things up. It doesn't score transactions, and it gets
-          a customer ID instead of the name.
+        <p class="label">
+          Claude uses MCP to query our transaction database, with read-only tools that never return
+          customer names. Amazon Bedrock Guardrails screens for personal information, like full card
+          numbers and PINs, and for questions that go against policy, like judging a customer by age
+          or gender.
         </p>
+        <p class="quiet">Claude explains the result. It doesn't score transactions.</p>
         <div id="thread" class="thread" role="log" aria-live="polite"></div>
         <div id="suggestions" class="suggestions"></div>
         <form id="ask" class="ask">

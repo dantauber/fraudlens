@@ -105,6 +105,19 @@ button.primary:hover:not(:disabled) {
   font-size: 0.9rem;
 }
 
+/* Says where something on the page comes from. Goes right under its heading. */
+.label {
+  width: fit-content;
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  background: #fff3a8;
+  font-size: 0.9rem;
+}
+
+h3 + .label {
+  margin: -0.35rem 0 0.7rem;
+}
+
 .hidden-label {
   position: absolute;
   width: 1px;
@@ -265,8 +278,7 @@ main {
 /* The score, drawn to scale from 0 to 1 */
 
 .scale {
-  container-type: inline-size;
-  margin-top: 3.4rem;
+  margin-top: 1.5rem;
 }
 
 .track {
@@ -274,6 +286,7 @@ main {
   display: flex;
   gap: 2px;
   height: 14px;
+  margin-top: 2.6rem; /* room for the score above the marker */
 }
 
 .zone.approve {
@@ -325,32 +338,6 @@ main {
   transform: none;
 }
 
-.score-source {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  right: 0;
-  white-space: nowrap;
-}
-
-.scale.high .score-source {
-  right: auto;
-  left: 0;
-}
-
-/* Too narrow to share a line, so the label goes on its own line above the score. */
-@container (max-width: 42rem) {
-  .track {
-    margin-top: 1.5rem;
-  }
-
-  .score-source,
-  .scale.high .score-source {
-    bottom: calc(100% + 2.2rem);
-    right: auto;
-    left: 0;
-  }
-}
-
 .zone-names {
   position: relative;
   height: 1.5rem;
@@ -379,25 +366,11 @@ main {
   color: var(--decline);
 }
 
-/* Puts where the reasons came from next to their heading */
-
-.with-source {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 1.5rem;
-}
-
 /* Reasons and facts */
 
 .reasons li {
   padding: 0.55rem 0;
   border-top: 1px solid var(--line);
-}
-
-.facts-source {
-  margin: -0.35rem 0 0.6rem;
 }
 
 .facts {

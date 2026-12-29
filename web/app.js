@@ -146,14 +146,9 @@
     $("scale").style.setProperty("--refer-from", cutoffs.refer);
     $("scale").style.setProperty("--decline-from", cutoffs.decline);
     $("marker").style.left = `${score * 100}%`;
-    // The model label shares a line with the score, on whichever side has room. Near the middle, the
-    // score hangs off the marker on the side away from the label.
-    const high = score >= 0.5;
-    const nearMiddle = Math.abs(score - 0.5) < 0.15;
-    const edge = score < 0.14 ? "left" : score > 0.86 ? "right" : "";
-    $("marker").dataset.edge = nearMiddle ? (high ? "left" : "right") : edge;
-    $("scale").classList.toggle("high", high);
-    $("score").textContent = `Score ${scoreText(score)}`;
+    // Near either end, the number lines up with the marker so it doesn't run off the bar.
+    $("marker").dataset.edge = score < 0.14 ? "left" : score > 0.86 ? "right" : "";
+    $("score").textContent = scoreText(score);
     $("cutoffs").textContent =
       `Refer starts at ${cutoffs.refer.toFixed(3)}, decline at ${cutoffs.decline.toFixed(3)}.`;
   }

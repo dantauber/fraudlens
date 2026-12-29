@@ -352,6 +352,16 @@ main {
   color: var(--decline);
 }
 
+/* Says where the score and the reasons came from */
+
+.with-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+}
+
 /* Reasons and facts */
 
 .reasons li {

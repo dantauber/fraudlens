@@ -111,6 +111,8 @@
 
     $("reasons-title").textContent = decision.why;
     $("reasons-title").hidden = !result.reasons.length;
+    // With the model down, the only reason is that it's down, and that doesn't come from the model.
+    $("reasons-source").hidden = !result.reasons.length || result.score === null;
     $("reasons").replaceChildren(...result.reasons.map((reason) => el("li", reason.text)));
 
     showFacts(t);

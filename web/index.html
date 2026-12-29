@@ -10,6 +10,7 @@
   <body>
     <header class="top">
       <h1>FraudLens</h1>
+      <p class="quiet">Demo with synthetic data</p>
       <p id="sample-note" class="sample-note" hidden>
         <strong>Sample results.</strong> Nothing here comes from the real model or Claude yet.
       </p>
@@ -59,10 +60,18 @@
               <span class="approve">Approve</span><span class="refer">Refer</span
               ><span class="decline">Decline</span>
             </div>
-            <p id="cutoffs" class="quiet"></p>
+            <div class="with-source">
+              <p id="cutoffs" class="quiet"></p>
+              <p class="quiet">From our custom-trained fraud model (XGBoost)</p>
+            </div>
           </div>
 
-          <h3 id="reasons-title"></h3>
+          <div class="with-source">
+            <h3 id="reasons-title"></h3>
+            <p id="reasons-source" class="quiet" hidden>
+              Top factors from the same model, using SHAP
+            </p>
+          </div>
           <ul id="reasons" class="reasons"></ul>
 
           <h3>Transaction and customer</h3>

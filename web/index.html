@@ -52,6 +52,7 @@
 
           <div id="scale" class="scale">
             <div class="track">
+              <p class="score-source quiet">From our custom-trained fraud model (XGBoost)</p>
               <span class="zone approve"></span><span class="zone refer"></span
               ><span class="zone decline"></span>
               <span id="marker" class="marker"><b id="score"></b></span>
@@ -60,10 +61,7 @@
               <span class="approve">Approve</span><span class="refer">Refer</span
               ><span class="decline">Decline</span>
             </div>
-            <div class="with-source">
-              <p id="cutoffs" class="quiet"></p>
-              <p class="quiet">From our custom-trained fraud model (XGBoost)</p>
-            </div>
+            <p id="cutoffs" class="quiet"></p>
           </div>
 
           <div class="with-source">
@@ -79,6 +77,9 @@
           </div>
 
           <h3>Transaction and customer</h3>
+          <p class="facts-source quiet">
+            Synthetic data from the Sparkov generator, with made-up IPs and devices
+          </p>
           <dl id="facts" class="facts"></dl>
 
           <div id="call" class="call">

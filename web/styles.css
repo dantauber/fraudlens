@@ -265,6 +265,7 @@ main {
 /* The score, drawn to scale from 0 to 1 */
 
 .scale {
+  container-type: inline-size;
   margin-top: 3.4rem;
 }
 
@@ -324,6 +325,32 @@ main {
   transform: none;
 }
 
+.score-source {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  white-space: nowrap;
+}
+
+.scale.high .score-source {
+  right: auto;
+  left: 0;
+}
+
+/* Too narrow to share a line, so the label goes on its own line above the score. */
+@container (max-width: 42rem) {
+  .track {
+    margin-top: 1.5rem;
+  }
+
+  .score-source,
+  .scale.high .score-source {
+    bottom: calc(100% + 2.2rem);
+    right: auto;
+    left: 0;
+  }
+}
+
 .zone-names {
   position: relative;
   height: 1.5rem;
@@ -352,7 +379,7 @@ main {
   color: var(--decline);
 }
 
-/* Says where the score and the reasons came from */
+/* Puts where the reasons came from next to their heading */
 
 .with-source {
   display: flex;
@@ -367,6 +394,10 @@ main {
 .reasons li {
   padding: 0.55rem 0;
   border-top: 1px solid var(--line);
+}
+
+.facts-source {
+  margin: -0.35rem 0 0.6rem;
 }
 
 .facts {

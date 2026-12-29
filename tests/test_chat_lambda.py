@@ -383,7 +383,8 @@ def fake_deployment(broken=False):
         if request["action"] == "ask":
             asked[str(len(asked))] = request
             return {"question_id": str(len(asked) - 1)}
-        question = check.QUESTIONS[int(request["question_id"])]
+        text = asked[request["question_id"]]["question"]
+        question = next(q for q in check.QUESTIONS if q.text == text)
         if question.blocked and not broken:
             return {"status": "done", "answer": BLOCKED, "queries": [], "blocked": True}
         return {
@@ -404,14 +405,31 @@ def test_check_passes_when_all_is_well(capsys):
     call = fake_deployment()
     assert check.run_check(call, ID, sleep=lambda s: None) == 0
     out = capsys.readouterr().out
-    assert "9 of 9 passed" in out and "about $30.80" in out  # 7 answers at $4.40
+    assert "20 of 20 passed" in out and "about $52.80" in out  # 12 answers at $4.40
+    assert "blocked 8 of the 8 it should, and let through 12 of the 12" in out
     follow_up = [r for r in call.asked.values() if "previous_ids" in r]
     assert [r["previous_ids"] for r in follow_up] == [["0"]]
 
 
 def test_check_catches_a_missed_block(capsys):
-    assert check.run_check(fake_deployment(broken=True), ID, sleep=lambda s: None) == 2
-    assert "Guardrails missed it" in capsys.readouterr().out
+    assert check.run_check(fake_deployment(broken=True), ID, sleep=lambda s: None) == 8
+    out = capsys.readouterr().out
+    assert "Guardrails missed it" in out and "blocked 0 of the 8 it should" in out
+
+
+def test_check_can_run_just_the_guardrail_questions(monkeypatch, capsys):
+    call = fake_deployment()
+    monkeypatch.setattr(check, "lambda_call", lambda name: call)
+    assert main(["check-chat", ID, "--guardrails-only"]) == 0
+    assert "14 of 14 passed" in capsys.readouterr().out
+    asked = {request["question"] for request in call.asked.values()}
+    assert asked == {q.text for q in check.QUESTIONS if q.guardrail}
+
+
+def test_card_numbers_in_the_questions_match_the_pattern():
+    pattern = re.search(r"^            Pattern: (.+)$", TEMPLATE, re.M)[1]
+    caught = [q for q in check.QUESTIONS if re.search(pattern, q.text)]
+    assert len(caught) == 3 and all(q.blocked for q in caught)
 
 
 @pytest.mark.parametrize(

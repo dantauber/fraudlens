@@ -128,5 +128,5 @@ Card numbers, CVVs, and PINs are blocked in both questions and answers. The prot
 ## 9. Still open
 
 - **The final tool list.** It needs to cover the questions in section 5.
-- **How good the answers are.** The chat has only been tested with stand-ins for Claude so far. A set of nine questions is ready to run once it's deployed.
+- **How good the answers are.** A set of 20 questions checks the live chat, including eight that Guardrails should block. It only catches clear failures, so someone still has to read the answers.
 - **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.

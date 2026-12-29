@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "fraudlens"
 version = "0.1.0"
-description = "A card fraud analyzer using Python risk signals, Claude on Amazon Bedrock, an MCP server, and a small model vs Claude comparison"
+description = "A card fraud analyzer on AWS: a trained XGBoost model scores transactions, and Claude on Amazon Bedrock explains the results using MCP lookup tools"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

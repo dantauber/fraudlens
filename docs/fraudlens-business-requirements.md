@@ -2,14 +2,14 @@
 
 **FraudLens: AI-Assisted Solution on AWS**
 
-> Converted from `fraudlens-business-requirements.docx` (v0.4, 12/26/2026). The Word doc is the source of truth; re-convert if it changes.
+> Converted from `fraudlens-business-requirements.docx` (v0.5, 12/29/2026). The Word doc is the source of truth; re-convert if it changes.
 
 *Fictional case study. Northwind, its stakeholders, and its data are invented for this portfolio project.*
 
 |  |  |
 |----|----|
 | **Prepared by** | Dan Tauber, Solutions Architect |
-| **Version / Date / Status** | v0.4 \| 12/26/2026 \| Draft |
+| **Version / Date / Status** | v0.5 \| 12/29/2026 \| Draft |
 | **Discovery** | Five sessions (09/29 to 12/09): sponsor and Fraud Ops interview, fraud analyst workshop, architecture and data workshop, compliance / security / model risk interview, and a findings playback |
 
 ## 1. Executive Summary
@@ -39,6 +39,7 @@ Northwind Card Services is a privately held US fintech that issues co-branded cr
 | Robert Lindqvist | Finance (budget owner) | C | Run-rate cost stays within the agreed ceiling |
 | Sarah Kim | Delivery lead (our team) | R | Scope, schedule, and delivery |
 | Dan Tauber | Solutions architect (our team) | R | Architecture meets the requirements |
+| Omar Siddiqui | ML engineer (our team) | R | Model training, validation, and documentation |
 
 ## 3. Goals and Scope
 
@@ -115,7 +116,7 @@ Northwind Card Services is a privately held US fintech that issues co-branded cr
 | **Pillar** | **Requirement** | **Target** |
 |----|----|----|
 | Operational Excellence | Model drift and performance monitoring, decision audit log, and KPI dashboard; managed services with built-in model monitoring | Alert when p99 scoring latency is over 50 ms for 5 minutes, model errors exceed 1% of calls, the daily manual review rate exceeds 2%, or the weekly score distribution shifts more than 10% from the training baseline |
-| Security | PCI DSS-aligned AWS environment with the smallest possible PCI scope; access control and encryption | KMS at rest, TLS 1.2+; zero long-lived credentials |
+| Security | PCI DSS-aligned AWS environment with the smallest possible PCI scope; access control and encryption | Production: KMS keys for encryption at rest, TLS 1.2+. POV: S3 standard encryption and HTTPS. Both: zero long-lived credentials |
 | Reliability | If the ML model is unavailable, the transaction is referred to an analyst with a "model unavailable" reason, and an alert is raised. Retries and timeouts on every model call. | 99.9% availability; fallback to analyst review tested before go-live |
 | Performance Efficiency | Handle 3x normal volume to cover the holiday peak; latency SLO for the scoring API | Load-tested at 3x normal volume; scoring latency p99 under 50 ms, inside the 100 ms authorization window. Note: The POV uses SageMaker serverless inference, which can have cold starts; production would use a real-time endpoint. |
 | Cost Optimization | Run-rate cost stays within the ceiling agreed with Finance | Production ceiling to be agreed with Finance |
@@ -129,9 +130,9 @@ The proof of value (POV) builds a working slice of the solution and scores held-
 | **POV** | **Production only (design)** |
 |----|----|
 | Serverless web app on Amazon CloudFront, Amazon Cognito (login), Amazon API Gateway, and AWS Lambda runs scoring and analyst questions; Amazon EC2 (Ubuntu) with an IAM instance role is used only for batch data prep | Serverless REST scoring API connected to the core banking real-time feed |
-| XGBoost model on Amazon SageMaker serverless inference, torn down after runs | SageMaker real-time endpoint to meet the p99 latency target |
+| XGBoost model on Amazon SageMaker serverless inference | SageMaker real-time endpoint to meet the p99 latency target |
 | Amazon Athena SQL queries over the S3 data lake (AWS Glue Data Catalog) | Amazon EventBridge routing for decline and alert events |
-| Amazon Bedrock (Claude) analyst assistant using MCP tools, with Bedrock Guardrails | Same assistant design, scaled for all analysts |
+| Amazon Bedrock (Claude Haiku 4.5) analyst assistant using MCP tools, with Bedrock Guardrails | Same assistant design on Claude Opus, scaled for all analysts |
 
 ## 6. Solution Architecture
 
@@ -143,11 +144,11 @@ The proof of value (POV) builds a working slice of the solution and scores held-
 |----|----|----|
 | Compute | **Amazon EC2 (Ubuntu), IAM instance role** | POV: Batch data prep only. Scoring and model calls run on Lambda. No access keys. All services run in us-west-2. |
 | Front end / API | **Amazon CloudFront, Amazon Cognito, Amazon API Gateway, AWS Lambda** | POV: Serverless web app where analysts score a transaction and ask questions. CloudFront serves the web page and Cognito handles login. Production: Serverless REST scoring API with JSON schema validation, connected to the core banking feed. |
-| AI / ML | **Amazon Bedrock (Claude), Amazon SageMaker (XGBoost; serverless inference in POV, real-time endpoint in production)** | POV: XGBoost model on SageMaker serverless inference, torn down after runs. The model's score alone decides approve, decline, or refer; score cutoffs are set from validation data. SHAP turns each model score into its top reasons. Claude explains the result and answers analyst questions, but doesn't score transactions. Production: SageMaker real-time endpoint. |
+| AI / ML | **Amazon Bedrock (Claude), Amazon SageMaker (XGBoost; serverless inference in POV, real-time endpoint in production)** | POV: XGBoost model on SageMaker serverless inference. The model's score alone decides approve, decline, or refer; score cutoffs are set from validation data. SHAP turns each model score into its top reasons. Claude explains the result and answers analyst questions, but doesn't score transactions. The assistant runs on Claude Haiku 4.5. Production: SageMaker real-time endpoint, and Claude Opus for the assistant. |
 | Data | **Amazon S3, AWS Glue Data Catalog, Amazon Athena** | POV: S3 data lake for transactions and fraud score history, queried with SQL on demand. Pay per query, no servers. Street address is dropped during data prep. |
 | Integration | **MCP server, Amazon EventBridge** | POV: MCP tools run preset Athena SQL queries for the AI assistant. Production: EventBridge routes decline and alert events. |
-| Security | **IAM (least privilege), AWS KMS, AWS CloudTrail** | POV and Production: PAN tokenized at ingestion (KMS HMAC); only BIN + last 4 stored. Encryption at rest and in transit. Shared responsibility model. Audit trail. |
-| AI governance | **Guardrails for Amazon Bedrock, model invocation logging** | POV and Production: Responsible AI: PII filtering, blocked questions about protected traits, grounded answers to limit hallucination, analyst review of referred transactions, explainable verdicts. |
+| Security | **IAM (least privilege), AWS KMS, AWS CloudTrail** | POV and Production: PAN tokenized at ingestion (KMS HMAC); only BIN + last 4 stored. Encryption at rest and in transit. Shared responsibility model. Production only: KMS keys for encryption at rest, and a CloudTrail trail as the long-term audit trail. |
+| AI governance | **Guardrails for Amazon Bedrock, model invocation logging (production only)** | POV and Production: Responsible AI: PII filtering, blocked questions about protected traits, grounded answers to limit hallucination, analyst review of referred transactions, explainable verdicts. |
 
 ### 6.1 Alternatives Considered
 

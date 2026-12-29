@@ -342,6 +342,10 @@ def test_claude_stays_in_the_us():
     assert not re.fullmatch(pattern, "global.anthropic.claude-opus-5-6")
 
 
+def test_the_template_defaults_to_haiku():
+    assert f"Default: {HAIKU.removeprefix('us.')}\n" in TEMPLATE
+
+
 def test_opus_5_6_is_refused_on_the_endpoint_that_lacks_it():
     rule = TEMPLATE.split("\nRules:\n")[1].split("\nConditions:\n")[0]
     assert "!Equals [!Ref Endpoint, mantle]" in rule

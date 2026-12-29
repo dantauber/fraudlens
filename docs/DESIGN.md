@@ -1,6 +1,6 @@
 # FraudLens Design
 
-> Status: design, December 28, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring and chat Lambda functions, the Athena lookup tools, and the web app are also live. The model's numbers are in the [results report](../results/model-results.md).
+> Status: design, December 29, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring and chat Lambda functions, the Athena lookup tools, and the web app are also live. The model's numbers are in the [results report](../results/model-results.md).
 
 This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
@@ -17,7 +17,7 @@ FraudLens scores each transaction with a custom-trained model and sends only the
 Everything runs in us-west-2.
 
 1. **Prepare.** A batch job on EC2 cleans the data, replaces card numbers with tokens, adds simulated IP addresses and devices, builds the model features, splits the data by date, and saves it to S3. EC2 does nothing else.
-2. **Train.** SageMaker trains an XGBoost model on those features and hosts it on a serverless endpoint.
+2. **Train.** I trained an XGBoost model on those features on my Mac, and SageMaker hosts it on a serverless endpoint. The diagram shows the target design, where a SageMaker job does the training. That job isn't built.
 3. **Score.** The analyst signs in to a web app and pulls a transaction the model hasn't seen. A Lambda function calls the model, saves the result, and returns a decision with the reasons behind it.
 4. **Investigate.** The analyst asks a question. A second Lambda function passes it to Claude on Amazon Bedrock, along with a set of MCP tools that look up answers in S3 through Athena.
 
@@ -56,7 +56,7 @@ The model missed 9% of the fraud, compared with 5% on validation, so the 95% goa
 
 **Every result comes with reasons.** SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
 
-**If the model is down,** the transaction goes to an analyst with a "model unavailable" reason, so nothing is approved without a score. The function also logs an error.
+**If the model is down,** the transaction goes to an analyst with a "model unavailable" reason, and the function logs an error. What happens to the purchase depends on the bank's process. In the [to-be process](bpmn/to-be.svg), a referred purchase is approved right away and reviewed afterward, because the card network can't wait for an analyst. So during an outage, purchases would go through without a score and get reviewed later. A bank could decline them instead, which is safer but turns away good customers.
 
 **Where SHAP runs:** inside the SageMaker endpoint. The endpoint's default response has only the prediction, so a short [inference script](../src/fraudlens/model/inference.py) also returns the SHAP values. XGBoost can calculate them itself, so there's no extra service, and both numbers come from the same model in one call.
 
@@ -98,9 +98,9 @@ AWS shuts the model and the functions down when nobody's using them, and the mod
 
 **Follow-up questions.** The page sends the IDs of earlier questions, and the function reads their text from S3. That way the browser can't put words in Claude's mouth.
 
-**The model is a setting.** It's Claude Opus 5.6 through Bedrock's US profile, so requests stay in US regions. The model and the Bedrock endpoint can both be changed when deploying, with no code change. The [deploy steps](deploy-chat-lambda.md) cover it, along with two backup models.
+**The model is a setting.** This version runs on Claude Haiku 4.5, and production would use Claude Opus. My AWS account's limit for Opus 5.6 is 0, so I can't run it here. Haiku costs less but is less capable, so the 30 test questions would need to be run again on Opus before switching. Either one goes through Bedrock's US profile, so requests stay in US regions. The model and the Bedrock endpoint can both be changed when deploying, with no code change. The [deploy steps](deploy-chat-lambda.md) cover it.
 
-**Opus 5.6 comes with data retention.** AWS can keep its prompts and answers for up to 30 days to check for abuse, and a person at AWS may review flagged ones. That's fine here because the data is simulated. A real bank's prompts would hold customer IDs and transaction details, so its privacy and compliance teams would have to approve that first. If they didn't, the bank could use Opus 5.5, which doesn't require it, or ask AWS about zero data retention.
+**Opus 5.6 comes with data retention.** This matters for production. AWS can keep its prompts and answers for up to 30 days to check for abuse, and a person at AWS may review flagged ones. A real bank's prompts would hold customer IDs and transaction details, so its privacy and compliance teams would have to approve that first. If they didn't, the bank could use Opus 5.5, which doesn't require it, or ask AWS about zero data retention.
 
 ## 6. Security and privacy
 
@@ -109,7 +109,7 @@ AWS shuts the model and the functions down when nobody's using them, and the mod
 - **Names and Claude:** the app and the tools give Claude a customer ID, not a name. A name adds privacy and bias risk without making the answers better. If an analyst types a name into a question, Claude will still see it.
 - **Age and gender:** kept in a separate table that only a group-totals tool can read, for questions like whether the model is fair across age groups. Very small groups aren't shown.
 - **Access:** analysts sign in through Cognito, and every API request needs a valid sign-in. Accounts are added by hand, because nobody can sign themselves up. A bank would use its own single sign-on and require a second factor. Each AWS service gets its own least-privilege IAM role, and there are no access keys on EC2, in Lambda, or in the repo.
-- **Audit and PCI:** S3 data is encrypted at rest, and CloudTrail logs AWS API activity. The design aims to align with PCI DSS v4.0.1, but it hasn't been assessed.
+- **Audit and PCI:** S3 data is encrypted at rest with S3's standard encryption, and the web page uses HTTPS. CloudTrail keeps its default 90 days of AWS API history. Production would add KMS keys, a minimum of TLS 1.2, a CloudTrail trail that keeps logs longer, and Bedrock's model invocation logging. The design aims to align with PCI DSS v4.0.1, but it hasn't been assessed.
 
 ## 7. Key choices
 
@@ -135,6 +135,5 @@ AWS shuts the model and the functions down when nobody's using them, and the mod
 
 ## 9. Still open
 
-- **The final tool list.** It needs to cover the questions in section 5.
 - **How good the answers are.** A set of 30 questions checks the live chat. Guardrails should block 15 of them, and Claude should turn down one more. It only catches clear failures, so someone still has to read the answers.
 - **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.

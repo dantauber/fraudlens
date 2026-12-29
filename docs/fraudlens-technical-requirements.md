@@ -76,7 +76,7 @@ If the model is unavailable, the transaction is referred to an analyst with a "m
 
 In the [to-be process](bpmn/to-be.svg), a referred purchase is approved right away and reviewed afterward, because the card network can't wait for an analyst. That includes purchases referred because the model is down. Northwind could choose to decline those instead.
 
-Every flag and decline carries a reason code. SHAP shows which features pushed the score up, and the top few are turned into plain-language reasons for the analyst.
+Every flag and decline carries a reason code. SHAP shows which features pushed the score up, and the top few are turned into plain-language reasons for the analyst. An approval shows what kept the score down, plus up to two things that pushed it up if they mattered.
 
 SHAP runs inside the SageMaker endpoint. A short custom inference script returns the score along with the SHAP values, which XGBoost calculates itself. The scoring Lambda function turns the top few into reasons and saves them with the score.
 

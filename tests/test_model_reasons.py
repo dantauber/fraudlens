@@ -54,6 +54,11 @@ def test_direction():
     assert [(r["code"], r["push"]) for r in lowered] == [("time", -1.0)]
 
 
+def test_small_pushes_can_be_left_out():
+    shap = NO_PUSH | {"amount": 2.0, "hour": 0.3}
+    assert [r["code"] for r in top_reasons(transaction(), shap, least=0.5)] == ["amount"]
+
+
 def test_returns_only_the_strongest():
     shap = dict.fromkeys(FEATURES, 1.0) | {"txn_count_24h": 50.0}
     reasons = top_reasons(transaction(), shap, count=2)

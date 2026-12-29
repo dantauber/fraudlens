@@ -242,6 +242,16 @@ window.FRAUDLENS_SAMPLES = {
           {
             "code": "distance",
             "text": "The merchant is about 18 km from the customer's home"
+          },
+          {
+            "code": "amount",
+            "text": "Amount of $236.80 is far above this customer's normal (3.9 times their average)",
+            "push": 1.8
+          },
+          {
+            "code": "time",
+            "text": "Purchase was made late at night (around 10 PM)",
+            "push": 1.1
           }
         ]
       },

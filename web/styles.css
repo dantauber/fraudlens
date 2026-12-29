@@ -105,6 +105,19 @@ button.primary:hover:not(:disabled) {
   font-size: 0.9rem;
 }
 
+/* Says where something on the page comes from. Goes right under its heading. */
+.label {
+  width: fit-content;
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  background: #fff3a8;
+  font-size: 0.9rem;
+}
+
+h3 + .label {
+  margin: -0.35rem 0 0.7rem;
+}
+
 .hidden-label {
   position: absolute;
   width: 1px;
@@ -265,7 +278,7 @@ main {
 /* The score, drawn to scale from 0 to 1 */
 
 .scale {
-  margin-top: 3.4rem;
+  margin-top: 1.5rem;
 }
 
 .track {
@@ -273,6 +286,7 @@ main {
   display: flex;
   gap: 2px;
   height: 14px;
+  margin-top: 2.6rem; /* room for the score above the marker */
 }
 
 .zone.approve {

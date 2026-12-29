@@ -40,7 +40,7 @@ There are no fraud rules. The model's score alone decides the result:
 - **Refer:** the score is in the middle, so an analyst reviews it.
 - **Approve:** the score is low.
 
-The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved. If the model is down, the transaction goes to an analyst without a score.
+The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up or down. An approval lists what kept the score down, plus anything big that pushed it up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved. If the model is down, the transaction goes to an analyst without a score.
 
 <!-- SCREENSHOT 2, a decision: a declined transaction with the score bar and the reasons.
 Save it as docs/screenshots/decision.png, then move the next line out of this comment.

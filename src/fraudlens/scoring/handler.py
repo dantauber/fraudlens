@@ -45,6 +45,9 @@ MODEL_DOWN = {
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
+# Pushes add up to the log of the odds, so 0.5 raises the odds of fraud by about 1.6 times. Anything
+# less isn't worth showing next to an approval.
+NOTABLE_PUSH = 0.5
 QUEUE_KEY = "prepared/demo_queue/queue.parquet"
 CUSTOMERS_KEY = "prepared/customers/customers.parquet"
 FEATURES = [feature for _, members in GROUPS.values() for feature in members]
@@ -107,6 +110,9 @@ def score_transaction(row: dict, cutoffs: Cutoffs) -> dict:
         score = prediction["score"]
         decision = model_decision = decide(score, cutoffs)
         top = top_reasons(features, prediction["shap"], raised=decision != "approve")
+        if decision == "approve":
+            # Show the analyst what pointed the other way too, if it was big enough to matter.
+            top += top_reasons(features, prediction["shap"], count=2, least=NOTABLE_PUSH)
         reasons = [{"source": "model", **reason} for reason in top]
     else:
         score = model_decision = None

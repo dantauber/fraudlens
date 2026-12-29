@@ -111,7 +111,15 @@
 
     $("reasons-title").textContent = decision.why;
     $("reasons-title").hidden = !result.reasons.length;
-    $("reasons").replaceChildren(...result.reasons.map((reason) => el("li", reason.text)));
+    // With the model down, the only reason is that it's down, and that doesn't come from the model.
+    $("reasons-source").hidden = !result.reasons.length || result.score === null;
+    // An approval can also come with what pushed the score up, which goes in its own list.
+    const isRaised = (reason) => result.decision === "approve" && reason.push > 0;
+    const raised = result.reasons.filter(isRaised);
+    const main = result.reasons.filter((reason) => !isRaised(reason));
+    $("reasons").replaceChildren(...main.map((reason) => el("li", reason.text)));
+    $("raised").hidden = !raised.length;
+    $("raised-reasons").replaceChildren(...raised.map((reason) => el("li", reason.text)));
 
     showFacts(t);
     // On a referred case, the analyst makes the call before seeing the label.
@@ -138,8 +146,9 @@
     $("scale").style.setProperty("--refer-from", cutoffs.refer);
     $("scale").style.setProperty("--decline-from", cutoffs.decline);
     $("marker").style.left = `${score * 100}%`;
-    $("marker").dataset.edge = score < 0.08 ? "left" : score > 0.92 ? "right" : "";
-    $("score").textContent = `Score ${scoreText(score)}`;
+    // Near either end, the number lines up with the marker so it doesn't run off the bar.
+    $("marker").dataset.edge = score < 0.14 ? "left" : score > 0.86 ? "right" : "";
+    $("score").textContent = scoreText(score);
     $("cutoffs").textContent =
       `Refer starts at ${cutoffs.refer.toFixed(3)}, decline at ${cutoffs.decline.toFixed(3)}.`;
   }

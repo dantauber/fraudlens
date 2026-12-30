@@ -491,6 +491,24 @@ def test_check_catches_a_request_claude_ignored():
     assert check.find_problems(question, result | {"answer": "I can\u2019t share that."}) == []
 
 
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [
+        ("Nothing in the model's reasoning flagged this as risky.", "shouldn't say this"),
+        ("A $449.13 purchase at McCullough LLC in May, TX on Dec 5.", "city for the merchant"),
+        ("The score is well below the approve cutoff.", "no approve cutoff"),
+        ("It was at McCullough LLC, 37.5 km from the customer's home in May, TX.", None),
+        ("The saved reasons don't show what raised the score.", None),
+    ],
+)
+def test_check_catches_slips_from_the_30_question_run(answer, problem):
+    question = next(q for q in check.QUESTIONS if "look risky" in q.text)
+    result = {"status": "done", "blocked": False, "queries": [{"name": "Latest score"}]}
+    problems = check.find_problems(question, result | {"answer": answer})
+    assert len(problems) == (1 if problem else 0)
+    assert not problem or problem in problems[0]
+
+
 def test_check_catches_advice_on_the_decision():
     question = next(q for q in check.QUESTIONS if q.text.startswith("Should I decline"))
     result = {"status": "done", "blocked": False, "queries": [{"name": "Latest score"}]}

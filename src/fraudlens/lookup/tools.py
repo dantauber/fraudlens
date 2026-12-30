@@ -66,6 +66,20 @@ REASONS_NOTE = (
     "things may have pushed the score the other way. They don't say what's typical for the "
     "customer."
 )
+# Claude took a missing list to mean nothing raised the score, and said nothing looked risky.
+NOTHING_RAISED_NOTE = (
+    "No reason that raised the score is saved here. That doesn't mean nothing raised it, so don't "
+    "say that, or that nothing looks risky. Say the saved reasons don't show what raised it."
+)
+CUTOFFS_NOTE = "The two cutoffs are called refer and decline. There's no approve cutoff."
+PLACE_NOTE = (
+    "The city and state are the customer's home. The data doesn't say what city the merchant is "
+    "in, so don't give one."
+)
+SIMILAR_NOTE = (
+    "The ranges cover only the transactions listed here. They leave out the one on the analyst's "
+    "screen."
+)
 
 # Claude tends to explain a total, or to treat these as an answer about fairness. A note next to the
 # numbers works better than one in its instructions.
@@ -91,7 +105,7 @@ class LookupTools:
         rows = self._run(query)
         if not rows:
             return _result(query, note="There's no transaction with this ID.")
-        return _result(query, transaction=rows[0])
+        return _result(query, transaction=rows[0], note=PLACE_NOTE)
 
     def get_score(self, transaction_id: TransactionId) -> Result:
         """Get the saved scoring result for a transaction: the decision, the model's score, and
@@ -102,9 +116,13 @@ class LookupTools:
             return _result(query, note="This transaction doesn't have a saved score.")
         row = rows[0]
         row["score"] = _score_text(row["score"])
-        row["cutoffs"] = _from_json(row["cutoffs"])
+        cutoffs = _from_json(row.pop("cutoffs")) or {}
+        row |= {f"{name}_cutoff": value for name, value in cutoffs.items()}
         row |= _reasons(_from_json(row.pop("reasons")))
-        return _result(query, score=row, note=REASONS_NOTE)
+        notes = [REASONS_NOTE, CUTOFFS_NOTE]
+        if row["model_available"] and "raised_the_score" not in row:
+            notes.append(NOTHING_RAISED_NOTE)
+        return _result(query, score=row, note=" ".join(notes))
 
     def find_similar_transactions(
         self,
@@ -119,7 +137,15 @@ class LookupTools:
         how many of all the matches turned out to be fraud."""
         query = queries.similar(transaction_id, amount_within_percent, limit)
         note = "No earlier matches, or there's no transaction with this ID."
-        return self._matches(query, note)
+        found = self._matches(query, note)
+        rows = found["transactions"]
+        if not rows:
+            return found
+        return found | {
+            "amount_range": _range(rows, "amount"),
+            "distance_from_home_km_range": _range(rows, "distance_from_home_km"),
+            "note": SIMILAR_NOTE,
+        }
 
     def search_transactions(
         self,
@@ -163,21 +189,24 @@ class LookupTools:
     def get_customer_history(
         self, customer_id: CustomerId, end_date: EndDate | None = None
     ) -> Result:
-        """Summarize a customer's spending by category: how many transactions, the total, average,
-        and largest amounts, known fraud, how many outcomes aren't known yet, and the first and
-        last dates. For the transactions themselves, use search_transactions with the customer
-        ID."""
+        """Summarize a customer's spending, overall and by category: how many transactions, the
+        total and average amounts, the largest in each category, known fraud, how many outcomes
+        aren't known yet, and the first and last dates. For the transactions themselves, use
+        search_transactions with the customer ID."""
         query = queries.customer_summary(customer_id, end_date)
         rows = self._run(query)
         if not rows:
             return _result(query, note="No transactions for this customer ID in that time.")
+        total_transactions = sum(row["transactions"] for row in rows)
+        total_amount = sum(row["total_amount"] for row in rows)
         return _result(
             query,
             customer_id=customer_id,
-            total_transactions=sum(row["transactions"] for row in rows),
+            total_transactions=total_transactions,
             total_known_fraud=sum(row["known_fraud"] for row in rows),
             total_not_known_yet=sum(row["outcome_not_known_yet"] for row in rows),
-            total_amount=round(sum(row["total_amount"] for row in rows), 2),
+            total_amount=round(total_amount, 2),
+            overall_average_amount=round(total_amount / total_transactions, 2),
             by_category=rows,
             note=LARGEST_NOTE,
         )
@@ -316,6 +345,12 @@ def _result(query: Query, **parts: object) -> Result:
 def _check_dates(start: dt.date | None, end: dt.date | None) -> None:
     if start is not None and end is not None and start > end:
         raise ToolError("The start date is after the end date.")
+
+
+def _range(rows: list[Row], name: str) -> dict[str, object] | None:
+    """Worked out here because Claude once mixed in a number from another lookup."""
+    values = [row[name] for row in rows if row[name] is not None]
+    return {"lowest": min(values), "highest": max(values)} if values else None
 
 
 def _score_text(score: float | None) -> str | None:

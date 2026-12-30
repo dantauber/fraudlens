@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+from types import SimpleNamespace
 from typing import get_args
 
 import pandas as pd
@@ -106,7 +107,18 @@ def test_the_newest_score_is_used(call):
     assert (score["decision"], score["times_scored"]) == ("decline", 2)
     assert score["raised_the_score"] == ["Large amount."]
     assert score["score"] == "0.400"
-    assert score["cutoffs"]["decline"] == 0.96
+    assert (score["refer_cutoff"], score["decline_cutoff"]) == (0.113, 0.96)
+
+
+def test_claude_is_told_when_nothing_that_raised_the_score_is_saved():
+    def note_for(push):
+        reasons = [{"text": "Busy card", "push": -1.6}, {"text": "Late", "push": push}]
+        row = {"score": 0.1, "cutoffs": {}, "reasons": reasons, "model_available": True}
+        runner = SimpleNamespace(run=lambda query: [row])
+        return tools.LookupTools(runner).get_score("0" * 32)["note"]
+
+    assert tools.NOTHING_RAISED_NOTE in note_for(-0.2)
+    assert tools.NOTHING_RAISED_NOTE not in note_for(0.9)
 
 
 @pytest.mark.parametrize(
@@ -146,6 +158,9 @@ def test_similar_transactions_are_earlier_and_close(call, transactions):
     assert len(found["transactions"]) == 5
     gaps = [abs(t["amount"] - one["amount"]) for t in found["transactions"]]
     assert gaps == sorted(gaps)
+    for name in ("amount", "distance_from_home_km"):
+        values = [t[name] for t in found["transactions"] if t[name] is not None]
+        assert found[f"{name}_range"] == {"lowest": min(values), "highest": max(values)}
 
 
 def test_search_filters_match_pandas(call, transactions):
@@ -207,6 +222,7 @@ def test_customer_history_adds_up(call, transactions):
     assert found["total_known_fraud"] == (mine["is_fraud"] == 1).sum()
     assert found["total_not_known_yet"] == mine["is_fraud"].isna().sum()
     assert found["total_amount"] == pytest.approx(mine["amount"].sum(), abs=0.1)
+    assert found["overall_average_amount"] == pytest.approx(mine["amount"].mean(), abs=0.01)
 
 
 def test_sharing_finds_everyone_on_a_device(call, transactions):

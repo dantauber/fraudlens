@@ -21,6 +21,7 @@ SCORE = {
     "score": 0.0003,
     "reasons": "[]",
     "cutoffs": '{"refer": 0.113, "decline": 0.96}',
+    "model_available": True,
 }
 GET_SCORE = ("get_score", {"transaction_id": ID})
 

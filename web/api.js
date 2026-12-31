@@ -32,7 +32,11 @@
       throw Object.assign(error, { status: response.status });
     }
     const data = await response.json();
-    if (data.error) throw new Error(`${method} ${path}: ${data.error}`);
+    if (data.error) {
+      const error = new Error(`${method} ${path}: ${data.error}`);
+      // The day's question limit is the one error the analyst should read in full.
+      throw Object.assign(error, { limitMessage: data.limit_reached && data.error });
+    }
     return data;
   }
 

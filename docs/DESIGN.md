@@ -98,6 +98,8 @@ AWS shuts the model and the functions down when nobody's using them, and the mod
 
 **Follow-up questions.** The page sends the IDs of earlier questions, and the function reads their text from S3. That way the browser can't put words in Claude's mouth.
 
+**Spending.** The chat takes 400 questions a day from everyone together, because AWS has no hard cap on daily spending and its billing alerts can lag by hours. Past that, the page says the limit is reached, and nothing goes to Guardrails or Claude until midnight UTC. The count is a small file in S3, saved only if nobody else changed it first, so two questions at once can't both take the last spot. The limit is a setting when deploying. It counts questions, not dollars, so a day of long answers costs more than a day of short ones.
+
 **The model is a setting.** This version runs on Claude Haiku 4.5, and production would use Claude Opus. My AWS account's limit for Opus 5.6 is 0, so I can't run it here. Haiku costs less but is less capable, so the 30 test questions would need to be run again on Opus before switching. Either one goes through Bedrock's US profile, so requests stay in US regions. The model and the Bedrock endpoint can both be changed when deploying, with no code change. The [deploy steps](deploy-chat-lambda.md) cover it.
 
 **Opus 5.6 comes with data retention.** This matters for production. AWS can keep its prompts and answers for up to 30 days to check for abuse, and a person at AWS may review flagged ones. A real bank's prompts would hold customer IDs and transaction details, so its privacy and compliance teams would have to approve that first. If they didn't, the bank could use Opus 5.5, which doesn't require it, or ask AWS about zero data retention.

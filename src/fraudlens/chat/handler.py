@@ -21,13 +21,19 @@ GET /api/questions/{question_id} checks. {"wake": true} in place of a question w
 
 Guardrails checks the question before anything is saved or sent to Claude, and checks the answer
 before anyone sees it. A blocked question is never stored, since it could hold a card number.
+
+CHAT_DAILY_LIMIT is the most questions it takes in a day, from everyone together. The day starts at
+midnight UTC. Past the limit, "ask" returns an error with "limit_reached", and nothing is sent to
+Guardrails or Claude.
 """
 
 import asyncio
 import json
 import logging
 import os
+import random
 import re
+import time
 import uuid
 from datetime import UTC, datetime
 from functools import cache
@@ -43,7 +49,10 @@ log.setLevel(logging.INFO)
 MAX_QUESTION = 1000
 MAX_PREVIOUS = 5
 ANSWER_SECONDS = 85  # the page gives up after 90
+COUNT_TRIES = 10  # how many times to try again when questions arrive at the same moment
 GIVE_UP_SECONDS = 130  # longer than the function's own time limit, so the run must be over
+# S3 says AccessDenied for a missing file, because the role can't list the chats folder.
+MISSING = ("NoSuchKey", "AccessDenied")
 TRANSACTION_ID = re.compile(r"[0-9a-f]{32}")
 
 
@@ -100,6 +109,12 @@ def ask(event: dict) -> dict:
         return {"error": f"Keep the question under {MAX_QUESTION:,} characters."}
     if not isinstance(previous_ids, list) or not all(_is_id(i) for i in previous_ids):
         return {"error": "previous_ids has to be a list of question IDs."}
+    limit = int(os.environ["CHAT_DAILY_LIMIT"])
+    if not count_question(limit):
+        log.warning("DAILY_LIMIT_REACHED: %d questions", limit)
+        message = f"The chat has reached its limit of {limit:,} questions for today. "
+        message += "It starts again at midnight UTC."
+        return {"error": message, "limit_reached": True}
 
     record = {
         "question_id": str(uuid.uuid4()),
@@ -117,6 +132,42 @@ def ask(event: dict) -> dict:
     save(record)
     _start({"action": "answer", "question_id": record["question_id"]})
     return {"question_id": record["question_id"]}
+
+
+def count_question(limit: int) -> bool:
+    """Add one to today's count, or return False if it's already at the limit.
+
+    S3 only accepts the new count if nobody else changed the file since it was read, so two
+    questions at the same moment can't both take the last spot. If the count can't be saved this
+    raises, so no question goes through uncounted.
+    """
+    key = f"chats/daily-counts/{_now():%Y-%m-%d}.json"
+    for attempt in range(COUNT_TRIES):
+        try:
+            found = _s3().get_object(Bucket=os.environ["BUCKET"], Key=key)
+            count = json.loads(found["Body"].read())["questions"]
+            unchanged = {"IfMatch": found["ETag"]}
+        except ClientError as error:
+            if error.response["Error"]["Code"] not in MISSING:
+                raise
+            count, unchanged = 0, {"IfNoneMatch": "*"}  # the first question of the day
+        if count >= limit:
+            return False
+        try:
+            _s3().put_object(
+                Bucket=os.environ["BUCKET"],
+                Key=key,
+                Body=json.dumps({"questions": count + 1}).encode(),
+                ContentType="application/json",
+                **unchanged,
+            )
+            return True
+        except ClientError as error:
+            code = error.response["Error"]["Code"]
+            if code not in ("PreconditionFailed", "ConditionalRequestConflict"):
+                raise
+        time.sleep(random.uniform(0, 0.05 * (attempt + 1)))
+    raise RuntimeError("Too many questions arrived at once to count this one")
 
 
 def _start(event: dict) -> None:
@@ -264,8 +315,7 @@ def load(question_id: object) -> dict | None:
     try:
         found = _s3().get_object(Bucket=os.environ["BUCKET"], Key=f"chats/{question_id}.json")
     except ClientError as error:
-        # S3 says AccessDenied for a missing file, because the role can't list this folder.
-        if error.response["Error"]["Code"] in ("NoSuchKey", "AccessDenied"):
+        if error.response["Error"]["Code"] in MISSING:
             log.warning("Couldn't read question %s: %s", question_id, error)
             return None
         raise

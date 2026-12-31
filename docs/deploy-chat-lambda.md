@@ -84,6 +84,8 @@ Pick a transaction that has a saved score. The scoring function prints its `tran
 uv run fraudlens check-chat <transaction-id>
 ```
 
+These questions count toward the daily limit.
+
 To run only the 23 questions that test Guardrails and what Claude should refuse, for about 15 cents with Haiku:
 
 ```bash
@@ -98,14 +100,15 @@ aws logs tail /aws/lambda/fraudlens-chat --since 15m
 
 The logs also show `UNANSWERED_QUESTION` when no tool could answer, and `GUARDRAIL_BLOCKED` with the kind of match but not the text.
 
-## Use another model or endpoint
+## Change the model, endpoint, or daily limit
 
-Both are settings on the deploy command in step 3. The model ID goes in without a `us.` prefix, because the template adds it. The template never uses the global profile, so the data stays in the US.
+These are settings on the deploy command in step 3. The model ID goes in without a `us.` prefix, because the template adds it. The template never uses the global profile, so the data stays in the US.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `ModelId` | `anthropic.claude-haiku-4-5-20251001-v1:0` | The Claude model |
 | `Endpoint` | `runtime` | `runtime` is the standard Bedrock endpoint. `mantle` is the newer one, which has its own limits and stays in us-west-2. It doesn't have Opus 5.6. Use Haiku 4.5 on `runtime`. |
+| `DailyLimit` | `400` | The most questions the chat takes in a day, from everyone together. It starts over at midnight UTC. `0` turns the chat off. |
 
 Haiku 4.5 is cheaper but less capable, so production would use Opus. To switch, add one of these to the end of the deploy command:
 

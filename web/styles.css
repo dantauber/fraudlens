@@ -142,6 +142,16 @@ h3 + .label {
   letter-spacing: -0.01em;
 }
 
+.about {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+/* With nothing else in the header, keep it on the right. */
+.pull[hidden] ~ .about {
+  margin-left: auto;
+}
+
 .sample-note {
   background: #fff3a8;
   padding: 0.2rem 0.6rem;

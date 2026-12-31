@@ -6,7 +6,7 @@ Purpose: the technical requirements and architecture for FraudLens, the fraud sc
 
 ## Scope
 
-This doc covers how FraudLens works: its components, data flow, and security. The [business requirements](fraudlens-business-requirements.md) cover why it's needed and what it has to do.
+This doc covers how FraudLens works: its components, data flow, and security. The [business requirements](fraudlens-business-requirements.pdf) cover why it's needed and what it has to do.
 
 FraudLens would be delivered in two stages:
 
@@ -169,7 +169,7 @@ In production, step 1 is replaced by the core banking feed, and only referred tr
 
 ## Non-functional requirements
 
-Production targets are in section 5.2 of the [business requirements](fraudlens-business-requirements.md).
+Production targets are in section 5.2 of the [business requirements](fraudlens-business-requirements.pdf).
 
 The POV doesn't have its own latency, throughput, or availability targets, because a serverless endpoint can take a while to wake up.
 
@@ -188,7 +188,7 @@ The POV doesn't have its own latency, throughput, or availability targets, becau
 - **AWS activity:** the POV relies on CloudTrail's default 90 days of history. Production adds a trail that keeps logs longer.
 - **Scores:** each score is saved to the score history in S3.
 - **Application logs:** each Lambda function writes to CloudWatch, and the logs are kept for 30 days. They show when the model was unavailable, when a guardrail blocked a question, and which questions the assistant couldn't answer. Blocked text isn't logged.
-- **Alerts:** the POV has none. The production alerts are in section 5.2 of the [business requirements](fraudlens-business-requirements.md).
+- **Alerts:** the POV has none. The production alerts are in section 5.2 of the [business requirements](fraudlens-business-requirements.pdf).
 
 ## Testing strategy
 

@@ -196,7 +196,7 @@ uv run ruff check
 uv run pytest
 ```
 
-To deploy everything on AWS, start with the [model endpoint steps](docs/deploy-model-endpoint.md) and the [Athena setup](docs/lookup-tools.md#set-it-up-in-aws). Then follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md), then the [chat Lambda steps](docs/deploy-chat-lambda.md), then the [web app steps](docs/deploy-web-app.md).
+To deploy everything on AWS, start with the [data prep steps](docs/run-data-prep-on-ec2.md), the [model endpoint steps](docs/deploy-model-endpoint.md), and the [Athena setup](docs/lookup-tools.md#set-it-up-in-aws). Then follow the [scoring Lambda steps](docs/deploy-scoring-lambda.md), then the [chat Lambda steps](docs/deploy-chat-lambda.md), then the [web app steps](docs/deploy-web-app.md).
 
 ## Progress
 
@@ -222,13 +222,12 @@ In the design for production, but not planned here: model training on SageMaker,
 
 Written as they would be for a customer:
 
-- [Business requirements](docs/fraudlens-business-requirements.md) (draft)
+- [Business requirements](docs/fraudlens-business-requirements.pdf) (PDF, draft)
 - [Technical requirements and architecture](docs/fraudlens-technical-requirements.md) (draft)
 
 About this project:
 
 - [Design doc](docs/DESIGN.md)
-- [Portfolio project requirements](docs/portfolio-project-requirements.md) (draft): data, demo, and timeline
 
 ## How I built it
 

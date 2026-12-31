@@ -4,10 +4,7 @@ FraudLens is a card fraud analyzer built on AWS. A machine learning model I trai
 
 This is a portfolio project. The client in the requirements docs, Northwind Card Services, is fictional, and all of the transaction data is synthetic.
 
-<!-- SCREENSHOT 1, main image: a referred transaction with its score, reasons, and Claude's answer to "Why was this referred?"
-Save it as docs/screenshots/overview.png, then move the next line out of this comment.
 ![The FraudLens page with a referred transaction on the left and Claude's explanation on the right](docs/screenshots/overview.png)
--->
 
 ## What's running
 
@@ -42,10 +39,7 @@ There are no fraud rules. The model's score alone decides the result:
 
 The analyst sees the top reasons behind each result. SHAP shows which features pushed the model's score up or down. An approval lists what kept the score down, plus anything big that pushed it up. The score cutoffs were picked from the validation data: 0.960 and up is declined, 0.113 up to 0.960 is referred, and anything lower is approved. If the model is down, the transaction goes to an analyst without a score.
 
-<!-- SCREENSHOT 2, a decision: a declined transaction with the score bar and the reasons.
-Save it as docs/screenshots/decision.png, then move the next line out of this comment.
 ![A declined transaction, with its score, the cutoffs, and the reasons behind it](docs/screenshots/decision.png)
--->
 
 ## Model results
 
@@ -95,10 +89,7 @@ If the design changes, update both.
 - Which home cities have the most fraud?
 - How much fraud was there in each age group?
 
-<!-- SCREENSHOT 3, the chat: Claude's answer to a follow-up question, with "Lookups behind this answer" showing.
-Save it as docs/screenshots/chat.png, then move the next line out of this comment.
 ![Claude answering a follow-up question, with the lookups it ran listed below the answer](docs/screenshots/chat.png)
--->
 
 **Why MCP tools?** These questions are about rows in a table, and they need exact answers. Each tool runs a preset SQL query, so Claude works from real query results and doesn't write its own SQL. Each answer shows which queries ran. If the tools can't answer a question, Claude is told to say so and log it. Whether the model is fair to each age group is one of those, because that would take saved scores for far more transactions.
 
@@ -128,10 +119,7 @@ What to keep in mind:
 - **Access:** each Lambda function has its own IAM role, and there are no AWS keys in the code. Only the small function behind the page's reveal button can read the true labels for the demo.
 - **PCI:** designed to align with PCI DSS v4.0.1. It hasn't been assessed.
 
-<!-- SCREENSHOT 4, a guardrail: a blocked question, such as one that asks Claude to judge the customer by gender, and the reply.
-Save it as docs/screenshots/guardrail.png, then move the next line out of this comment.
 ![Guardrails blocking a question that asks Claude to judge a customer by gender](docs/screenshots/guardrail.png)
--->
 
 ## Business process
 
@@ -221,7 +209,8 @@ By December 31, 2026:
 - [x] Claude's lookup tools, running on Athena
 - [x] Chat Lambda function with Guardrails
 - [x] Web app with sign-in, connected to scoring and chat
-- [ ] Screenshots and a demo video
+- [x] Screenshots
+- [ ] Demo video
 
 First week of January 2027:
 

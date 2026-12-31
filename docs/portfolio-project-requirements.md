@@ -1,6 +1,6 @@
 # Portfolio Project Technical Requirements
 
-Purpose: how FraudLens gets built and demoed as a portfolio project. This covers what only applies because it's a portfolio project, such as the simulated data, budget, demo, and deadlines.
+Purpose: how FraudLens gets built and demoed as a portfolio project. This covers what only applies because it's a portfolio project, such as the simulated data, cost controls, demo, and deadlines.
 
 > Status: draft. The data prep job ran on EC2, and the fraud model was trained on a Mac. The model is deployed to a SageMaker serverless endpoint. The scoring and chat Lambda functions, the Athena lookup tools, and the web app are live. TODO marks what's still open.
 
@@ -100,7 +100,6 @@ The instance role needs `kms:GenerateMac` on the key and `s3:PutObject` on the b
 
 ## AWS account and cost controls
 
-- **Budget cap:** $100 for the POV.
 - **Billing alert:** an AWS budget sends an alert at 85% and 100% of $5 a month.
 - **Shutdown:** stop the EC2 instance when the data prep job is done. The SageMaker endpoint is serverless, so it can stay up with no compute charge while it's idle. The [endpoint](deploy-model-endpoint.md#delete-it), [scoring](deploy-scoring-lambda.md#clean-up), and [chat](deploy-chat-lambda.md#clean-up) steps cover how to remove each part.
 

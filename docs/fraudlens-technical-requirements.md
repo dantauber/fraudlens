@@ -6,7 +6,7 @@ Purpose: the technical requirements and architecture for FraudLens, the fraud sc
 
 ## Scope
 
-This doc covers how FraudLens works: its components, data flow, and security. The [business requirements](fraudlens-business-requirements.md) cover why it's needed and what it has to do.
+This doc covers how FraudLens works: its components, data flow, and security. The [business requirements](fraudlens-business-requirements.pdf) cover why it's needed and what it has to do.
 
 FraudLens would be delivered in two stages:
 
@@ -169,7 +169,7 @@ In production, step 1 is replaced by the core banking feed, and only referred tr
 
 ## Non-functional requirements
 
-Production targets are in section 5.2 of the [business requirements](fraudlens-business-requirements.md).
+Production targets are in section 5.2 of the [business requirements](fraudlens-business-requirements.pdf).
 
 The POV doesn't have its own latency, throughput, or availability targets, because a serverless endpoint can take a while to wake up.
 
@@ -188,7 +188,7 @@ The POV doesn't have its own latency, throughput, or availability targets, becau
 - **AWS activity:** the POV relies on CloudTrail's default 90 days of history. Production adds a trail that keeps logs longer.
 - **Scores:** each score is saved to the score history in S3.
 - **Application logs:** each Lambda function writes to CloudWatch, and the logs are kept for 30 days. They show when the model was unavailable, when a guardrail blocked a question, and which questions the assistant couldn't answer. Blocked text isn't logged.
-- **Alerts:** the POV has none. The production alerts are in section 5.2 of the [business requirements](fraudlens-business-requirements.md).
+- **Alerts:** the POV has none. The production alerts are in section 5.2 of the [business requirements](fraudlens-business-requirements.pdf).
 
 ## Testing strategy
 
@@ -203,5 +203,5 @@ The POV doesn't have its own latency, throughput, or availability targets, becau
 
 ## Open questions
 
-- Is the model fair across age groups? The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.
+- How should Northwind handle differences between groups of customers? The model doesn't use age or gender, but in the POV's test it missed 12.1% of the fraud on women's cards and 5.7% on men's. Most of the gap seems to come from the types of purchases. Missed fraud also ranged from 6.3% to 14.3% across age groups, which could be chance. Production needs this check on Northwind's own data before launch, and regularly after that. The assistant can't answer fairness questions, because its tools can't see these results.
 - For a purchase the model couldn't score, should Northwind approve it and review it later, or decline it?

@@ -2,7 +2,7 @@
 
 > Status: design, December 29, 2026. The model was trained and tested locally and is deployed to a SageMaker serverless endpoint. The scoring and chat Lambda functions, the Athena lookup tools, and the web app are also live. The model's numbers are in the [results report](../results/model-results.md).
 
-This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.md) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
+This doc covers how the demo version of FraudLens works and why I designed it this way. The [business requirements](fraudlens-business-requirements.pdf) cover why a card issuer would want it, and the [technical requirements](fraudlens-technical-requirements.md) cover what it has to do.
 
 ## 1. Problem and goal
 
@@ -48,11 +48,11 @@ The model returns a score from 0 to 1, and that score alone makes the decision:
 
 I picked the cutoffs on the validation data to meet two goals: at least 99% of automatic declines are fraud, and at least 95% of fraud is declined or sent to an analyst. They're a tradeoff: a lower decline cutoff stops more fraud but turns away more good customers, and a wider middle band gives analysts more work. Age, gender, ZIP code, and city are left out of the model.
 
-**How it did on the test set.** PR-AUC is 0.960, or 0.955 without the cards that have only fraud on them, which is a quirk of Sparkov. The model declined 74% of the fraud on its own and sent another 17% to an analyst. It wrongly declined 16 of 414,294 good transactions, and analysts would review 0.13% of all transactions.
+**How it did on the test set.** The fraud ranking score (PR-AUC), which measures how well the model ranks fraud above good transactions, is 0.960 out of 1, or 0.955 without the cards that have only fraud on them, which is a quirk of Sparkov. The model declined 74% of the fraud on its own and sent another 17% to an analyst. It wrongly declined 16 of 414,294 good transactions, and analysts would review 0.13% of all transactions.
 
 The model missed 9% of the fraud, compared with 5% on validation, so the 95% goal didn't hold on newer data. I left the cutoffs alone, because adjusting them to fit the test set would make the test meaningless. In production, this is what drift monitoring and retraining are for.
 
-**Why the scores are so high.** I checked for leakage first. Features only use earlier transactions, and there are tests for that. IDs, IP addresses, and devices never reach the model. The likely reason is that Sparkov's fraud follows simple patterns: a model that sees only the amount, hour, and purchase type gets a validation PR-AUC of 0.84, and adding the rest, mostly customer history, brings it to 0.97. Real fraud would be much harder.
+**Why the scores are so high.** I checked for leakage first. Features only use earlier transactions, and there are tests for that. IDs, IP addresses, and devices never reach the model. The likely reason is that Sparkov's fraud follows simple patterns: a model that sees only the amount, hour, and purchase type gets a fraud ranking score of 0.84 on validation, and adding the rest, mostly customer history, brings it to 0.97. Real fraud would be much harder.
 
 **Every result comes with reasons.** SHAP measures how much each feature pushed the score up or down, and the scoring Lambda turns the top few into plain language, like "Amount of $470.34 is far above this customer's normal (6.3 times their average)." Related features are grouped so they don't repeat each other. An approval shows what kept the score down, and also the biggest things that pushed it up. The reasons are saved with the score, so Claude explains the actual result instead of coming up with its own theory.
 
@@ -107,7 +107,7 @@ AWS shuts the model and the functions down when nobody's using them, and the mod
 - **Card numbers:** the prep job turns each one into a token with an HMAC key in AWS KMS. Full card numbers never leave that step.
 - **Customer details:** analysts see a name and home city. Street address and job are dropped during prep.
 - **Names and Claude:** the app and the tools give Claude a customer ID, not a name. A name adds privacy and bias risk without making the answers better. If an analyst types a name into a question, Claude will still see it.
-- **Age and gender:** kept in a separate table that only a group-totals tool can read, for questions like whether the model is fair across age groups. Very small groups aren't shown.
+- **Age and gender:** kept in a separate table that only a group-totals tool can read, for questions like how much fraud each age group had. Very small groups aren't shown.
 - **Access:** analysts sign in through Cognito, and every API request needs a valid sign-in. Accounts are added by hand, because nobody can sign themselves up. A bank would use its own single sign-on and require a second factor. Each AWS service gets its own least-privilege IAM role, and there are no access keys on EC2, in Lambda, or in the repo.
 - **Audit and PCI:** S3 data is encrypted at rest with S3's standard encryption, and the web page uses HTTPS. CloudTrail keeps its default 90 days of AWS API history. Production would add KMS keys, a minimum of TLS 1.2, a CloudTrail trail that keeps logs longer, and Bedrock's model invocation logging. The design aims to align with PCI DSS v4.0.1, but it hasn't been assessed.
 
@@ -136,4 +136,6 @@ AWS shuts the model and the functions down when nobody's using them, and the mod
 ## 9. Still open
 
 - **How good the answers are.** A set of 30 questions checks the live chat. Guardrails should block 15 of them, and Claude should turn down one more. It only catches clear failures, so someone still has to read the answers.
-- **Fairness by age group.** The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.
+- **Fairness by age and gender.** The model never sees age or gender, but that doesn't guarantee equal results. On the test set, it missed 12.1% of the fraud on women's cards (126 of 1,040) and 5.7% on men's (48 of 847). Most of the gap seems to come from the types of purchases, because more of the fraud on women's cards was in categories the model misses more often. Missed fraud also ranged from 6.3% to 14.3% across age groups, which could be chance. There was no clear difference in how often good transactions were wrongly flagged.
+
+  The data is synthetic, so this says nothing about real customers. It covers only age and gender, and some groups have few fraud cases. I haven't tried to close the gap. A real deployment would need to look into it before launch and keep checking. The chat still can't answer fairness questions, because its tools can't see these results.

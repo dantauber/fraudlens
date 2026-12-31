@@ -21,7 +21,7 @@ As of December 29, 2026, in us-west-2:
 
 The endpoint is serverless, so there's no compute charge while it's idle. The [endpoint steps](docs/deploy-model-endpoint.md) cover creating and deleting it.
 
-**About the Claude model:** this version runs on Claude Haiku 4.5, and a production version would use Claude Opus. My AWS account's limit for Opus 5.6 is 0, so I can't run it here. The model is a setting, so changing it takes a redeploy and no code changes.
+**About the Claude model:** this version runs on Claude Haiku 4.5, and a production version would use Claude Opus. The model is a setting, so changing it takes a redeploy and no code changes.
 
 ## Who does what
 
@@ -47,7 +47,7 @@ These are from the test set: 416,181 transactions newer than anything the model 
 
 | | All cards | Without fraud-only cards |
 |---|---|---|
-| PR-AUC (1.0 is perfect, guessing is about 0.005) | 0.960 | 0.955 |
+| Fraud ranking score (PR-AUC; 1.0 is perfect, guessing is about 0.005) | 0.960 | 0.955 |
 | Fraud declined automatically | 73.9% | 72.4% |
 | Fraud sent to an analyst | 16.9% | 17.8% |
 | Fraud missed | 9.2% | 9.8% |
@@ -91,7 +91,7 @@ If the design changes, update both.
 
 ![Claude answering who else has used a device, with the lookups it ran listed below the answer](docs/screenshots/chat.png)
 
-**Why MCP tools?** These questions are about rows in a table, and they need exact answers. Each tool runs a preset SQL query, so Claude works from real query results and doesn't write its own SQL. Each answer shows which queries ran. If the tools can't answer a question, Claude is told to say so and log it. Whether the model is fair to each age group is one of those, because that would take saved scores for far more transactions.
+**Why MCP tools?** These questions are about rows in a table, and they need exact answers. Each tool runs a preset SQL query, so Claude works from real query results and doesn't write its own SQL. Each answer shows which queries ran. If the tools can't answer a question, Claude is told to say so and log it. Whether the model is fair to each age group is one of those, because the tools can't see how it did for each group.
 
 ## Data
 
@@ -107,10 +107,11 @@ The main dataset is [Sparkov](https://www.kaggle.com/datasets/kartik2112/fraud-d
 What to keep in mind:
 
 - **Synthetic data doesn't predict real fraud.** The results show how the approach works on this dataset, not how it would do at a real card issuer.
+- **The model missed more fraud on women's cards.** It never sees age or gender, but it missed 12.1% of the fraud on women's cards in the test set, compared with 5.7% on men's. Most of the gap seems to come from the types of purchases. I haven't tried to close it, and a real deployment would need to look into it before launch. The [design doc](docs/DESIGN.md#9-still-open) has the details.
 - **The IP addresses and devices are made up.** Sparkov doesn't have them, so this project adds them for the analyst's questions. The model doesn't use them.
 - **The demo mix is made up too.** It's 200 transactions I picked: 100 fraud, 60 normal, and 40 that are legitimate but unusual. Real traffic has nowhere near that much fraud. Metrics come only from the test set, which keeps the dataset's own fraud rate of about 0.5%.
 
-## Security and responsible AI
+## Security and Responsible AI
 
 - **Card numbers:** full card numbers stay in the prepare step. Everything after that uses tokens.
 - **Age and gender:** used only for group totals, such as how much fraud each age group had. They're never used to score a transaction or judge one person. The model also leaves out ZIP code and city.

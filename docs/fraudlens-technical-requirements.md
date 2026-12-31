@@ -203,5 +203,5 @@ The POV doesn't have its own latency, throughput, or availability targets, becau
 
 ## Open questions
 
-- Is the model fair across age groups? The tools can show how much fraud each group had, but not how the model treated each group. That needs saved scores for a large set of transactions.
+- How should Northwind handle differences between groups of customers? The model doesn't use age or gender, but in the POV's test it missed 12.1% of the fraud on women's cards and 5.7% on men's. Most of the gap seems to come from the types of purchases. Missed fraud also ranged from 6.3% to 14.3% across age groups, which could be chance. Production needs this check on Northwind's own data before launch, and regularly after that. The assistant can't answer fairness questions, because its tools can't see these results.
 - For a purchase the model couldn't score, should Northwind approve it and review it later, or decline it?

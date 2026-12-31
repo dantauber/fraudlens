@@ -277,7 +277,7 @@
     } catch (error) {
       console.error(error);
       if (current !== about) return;
-      reply.textContent = "Couldn't get an answer. Ask again to retry.";
+      reply.textContent = error.limitMessage || "Couldn't get an answer. Ask again to retry.";
       reply.className = "reply failed";
     }
     asking = false;

@@ -19,6 +19,11 @@ Parameters:
     Default: runtime
     AllowedValues: [runtime, mantle]
     Description: Which Bedrock endpoint to call. Each has its own limits.
+  DailyLimit:
+    Type: Number
+    Default: 400
+    MinValue: 0
+    Description: The most questions the chat takes in a day, from everyone together. 0 turns it off.
 
 Rules:
   ModelIsOnThatEndpoint:
@@ -224,6 +229,7 @@ Resources:
           BEDROCK_ENDPOINT: !Ref Endpoint
           FRAUDLENS_MODEL_ID: !If [UseRuntime, !Sub "us.${ModelId}", !Ref ModelId]
           CLAUDE_EFFORT: medium
+          CHAT_DAILY_LIMIT: !Ref DailyLimit
           GUARDRAIL_ID: !Ref Guardrail
           GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
           ATHENA_DATABASE: fraudlens

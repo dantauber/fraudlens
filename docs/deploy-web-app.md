@@ -54,7 +54,7 @@ The last command keeps the Claude model and the other settings from the last dep
 aws cloudformation describe-stacks --stack-name fraudlens-chat --query "Stacks[0].Parameters[?ParameterKey=='ModelId'].ParameterValue" --output text
 ```
 
-If it isn't the one you want, run the deploy command again with the model at the end, like `--parameter-overrides ModelId=anthropic.claude-haiku-4-5-20251001-v1:0`. The [chat steps](deploy-chat-lambda.md#use-another-model-or-endpoint) list the options.
+If it isn't the one you want, run the deploy command again with the model at the end, like `--parameter-overrides ModelId=anthropic.claude-haiku-4-5-20251001-v1:0`. The [chat steps](deploy-chat-lambda.md#change-the-model-endpoint-or-daily-limit) list the options.
 
 ## 3. Create the web app
 

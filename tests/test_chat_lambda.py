@@ -35,21 +35,29 @@ def aws_error(code):
 class FakeAws:
     def __init__(self):
         self.files, self.started, self.checked = {}, [], []
-        self.guardrail_error = None
+        self.guardrail_error = self.before_put = None
 
     def client(self, service, **_):
         assert service in ("s3", "lambda", "bedrock-runtime", "athena")
         return self
 
-    def put_object(self, Bucket, Key, Body, ContentType):
+    def put_object(self, Bucket, Key, Body, ContentType, IfMatch=None, IfNoneMatch=None):
         assert Bucket == "test-bucket"
+        if self.before_put:
+            self.before_put(Key)
+        if (IfNoneMatch and Key in self.files) or (IfMatch and IfMatch != self.tag(Key)):
+            raise aws_error("PreconditionFailed")
         self.files[Key] = json.loads(Body)
 
     def get_object(self, Bucket, Key):
         assert Bucket == "test-bucket"
         if Key not in self.files:
             raise aws_error("AccessDenied")  # what S3 says when the role can't list the folder
-        return {"Body": io.BytesIO(json.dumps(self.files[Key]).encode())}
+        body = io.BytesIO(json.dumps(self.files[Key]).encode())
+        return {"Body": body, "ETag": self.tag(Key)}
+
+    def tag(self, key):
+        return json.dumps(self.files.get(key))
 
     def invoke(self, FunctionName, InvocationType, Payload):
         assert (FunctionName, InvocationType) == ("test-chat", "Event")
@@ -70,6 +78,12 @@ class FakeAws:
 
     def start_query_execution(self, **_):
         raise aws_error("AccessDeniedException")
+
+    def chats(self):
+        return [key for key in self.files if "daily-counts" not in key]
+
+    def counts(self):
+        return [f["questions"] for key, f in self.files.items() if "daily-counts" in key]
 
     def record(self, question_id):
         return self.files[f"chats/{question_id}.json"]
@@ -103,6 +117,7 @@ def chat(package, tmp_path, monkeypatch):
         "GUARDRAIL_ID": "test-guardrail",
         "GUARDRAIL_VERSION": "1",
         "FRAUDLENS_MODEL_ID": OPUS,
+        "CHAT_DAILY_LIMIT": "400",
     }
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
@@ -168,7 +183,7 @@ def test_nothing_gets_through_if_guardrails_is_down(chat):
     chat.guardrail_error = aws_error("ThrottlingException")
     with pytest.raises(ClientError):
         chat.handler(ASK)
-    assert not chat.files and not chat.started
+    assert not chat.chats() and not chat.started
 
 
 def test_no_answer_if_guardrails_goes_down_later(chat):
@@ -214,6 +229,80 @@ def test_history_is_only_this_transaction_and_only_real_answers(chat):
     said = [part["text"] for m in claude.sent[0]["messages"] for part in m["content"]]
     assert said[1:] == [ASK["question"], "It scored low.", "Is that normal?"]
     chat.answer(FakeClaude(says("Fine.")), previous_ids=[missing])
+
+
+# The daily limit
+
+
+def test_questions_past_the_daily_limit_are_refused(chat, monkeypatch, caplog):
+    monkeypatch.setenv("CHAT_DAILY_LIMIT", "2")
+    assert all("question_id" in chat.handler(ASK) for _ in range(2))
+    started, checked, saved = len(chat.started), len(chat.checked), len(chat.chats())
+    refused = chat.handler(ASK)
+    assert refused["limit_reached"] is True and "limit of 2 questions" in refused["error"]
+    assert "DAILY_LIMIT_REACHED" in caplog.text
+    # Nothing that costs money ran.
+    assert (len(chat.started), len(chat.checked), len(chat.chats())) == (started, checked, saved)
+    assert chat.counts() == [2]
+
+
+def test_answers_can_still_be_read_after_the_limit(chat, monkeypatch):
+    monkeypatch.setenv("CHAT_DAILY_LIMIT", "1")
+    question_id = chat.answer(FakeClaude(says("It scored low.")))
+    assert chat.handler(ASK)["limit_reached"] is True
+    result = chat.handler({"action": "check", "question_id": question_id})
+    assert result["answer"] == "It scored low."
+
+
+def test_the_count_starts_over_each_day(chat, monkeypatch):
+    monkeypatch.setenv("CHAT_DAILY_LIMIT", "1")
+    today = datetime(2027, 1, 1, 23, 59, tzinfo=UTC)
+    monkeypatch.setattr(chat.module, "_now", lambda: today)
+    chat.handler(ASK)
+    assert chat.handler(ASK)["limit_reached"] is True
+    monkeypatch.setattr(chat.module, "_now", lambda: today + timedelta(minutes=1))
+    assert "question_id" in chat.handler(ASK)
+    assert chat.counts() == [1, 1]
+
+
+def test_blocked_questions_count_and_bad_requests_do_not(chat):
+    chat.handler(ASK | {"question": CARD})
+    chat.handler(ASK | {"question": " "})
+    chat.handler({"action": "wake"})
+    assert chat.counts() == [1]
+
+
+@pytest.mark.parametrize("taken", [0, 1])
+def test_two_questions_cannot_take_the_same_spot(chat, monkeypatch, taken):
+    monkeypatch.setenv("CHAT_DAILY_LIMIT", str(taken + 1))
+    for _ in range(taken):
+        chat.handler(ASK)
+
+    def someone_else_asks(key):
+        chat.before_put = None
+        chat.files[key] = {"questions": taken + 1}
+
+    chat.before_put = someone_else_asks
+    assert chat.handler(ASK)["limit_reached"] is True
+    assert chat.counts() == [taken + 1] and len(chat.started) == taken
+
+
+def test_nothing_is_asked_if_it_cannot_be_counted(chat, monkeypatch):
+    def fail(key):
+        raise aws_error("AccessDenied")
+
+    chat.before_put = fail
+    with pytest.raises(ClientError):
+        chat.handler(ASK)
+
+    def always_busy(key):
+        chat.files[key] = {"questions": chat.files.get(key, {"questions": 0})["questions"] + 1}
+
+    monkeypatch.setattr(chat.module.time, "sleep", lambda _: None)
+    chat.before_put = always_busy
+    with pytest.raises(RuntimeError):
+        chat.handler(ASK)
+    assert not chat.started and not chat.checked and not chat.chats()
 
 
 def test_unanswered_questions_are_logged(chat, caplog):
@@ -340,6 +429,12 @@ def test_claude_stays_in_the_us():
     pattern = re.search(r"AllowedPattern: (\S+)", TEMPLATE)[1]
     assert re.fullmatch(pattern, "anthropic.claude-opus-5-6")
     assert not re.fullmatch(pattern, "global.anthropic.claude-opus-5-6")
+
+
+def test_the_template_allows_400_questions_a_day():
+    setting = TEMPLATE.split("  DailyLimit:\n")[1].split("\nRules:")[0]
+    assert "Default: 400\n" in setting
+    assert "CHAT_DAILY_LIMIT: !Ref DailyLimit\n" in TEMPLATE
 
 
 def test_the_template_defaults_to_haiku():

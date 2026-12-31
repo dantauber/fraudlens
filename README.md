@@ -89,7 +89,7 @@ If the design changes, update both.
 - Which home cities have the most fraud?
 - How much fraud was there in each age group?
 
-![Claude answering a follow-up question, with the lookups it ran listed below the answer](docs/screenshots/chat.png)
+![Claude answering who else has used a device, with the lookups it ran listed below the answer](docs/screenshots/chat.png)
 
 **Why MCP tools?** These questions are about rows in a table, and they need exact answers. Each tool runs a preset SQL query, so Claude works from real query results and doesn't write its own SQL. Each answer shows which queries ran. If the tools can't answer a question, Claude is told to say so and log it. Whether the model is fair to each age group is one of those, because that would take saved scores for far more transactions.
 
